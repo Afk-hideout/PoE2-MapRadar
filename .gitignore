@@ -1,0 +1,22 @@
+# .NET build output
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+# Debug / exploration artifacts
+dumps/
+snapshots/
+*.rar
+*.log
+*.bin
+*.scan
+*.tsv
+
+# Optional third-party data (see data/README.md) - not redistributed here
+data/important_tgt_files.txt
+
+# OS
+Thumbs.db
+Desktop.ini
