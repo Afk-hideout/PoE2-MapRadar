@@ -8,7 +8,8 @@ namespace Poe2Map;
 ///     Chimeral Wetlands, Jungle Ruins, Larva Hollow - 19 ms'de.
 ///
 ///     Iki kaynak:
-///       - Radar'in onemli karo listesi (data/important_tgt_files.txt): kapinin kesin alt
+///       - Radar'in onemli karo listesi (important_tgt_files.txt; exe'nin yaninda yoksa 12.12.2026'dan
+///         beri Gordin'in GameHelper2 deposundan indiriliyor, bkz. ExitListFeed): kapinin kesin alt
 ///         karosu ve gittigi yerin adi. Listede cikis olmayan yerler de var (odul veren
 ///         noktalar, boss arenalari); parantezli adlar ve yolunda arena/boss gecenler eleniyor.
 ///       - Genel kural: yolunda transition/entrance/stairs gecen karolar. Listede olmayan
@@ -164,38 +165,66 @@ internal static class TileExits
     private static float Distance(float ax, float ay, float bx, float by) =>
         MathF.Sqrt(((ax - bx) * (ax - bx)) + ((ay - by) * (ay - by)));
 
+    /// <summary>Kullanicinin exe'nin yanina koydugu liste; varsa indirilen kopyanin onune gecer.</summary>
+    internal static string LocalListPath => Path.Combine(AppContext.BaseDirectory, "important_tgt_files.txt");
+
+    /// <summary>Radar'in GameHelper2 deposundan indirdigi kopya (MapOverlay\ExitListFeed.cs).</summary>
+    internal static string CachePath { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "poe2-map", "important_tgt_files.txt");
+
+    private static int listGeneration;
+
+    /// <summary>Liste her yenilendiginde artar; overlay o an ki alanin karolarini yeni listeyle yeniden esler.</summary>
+    internal static int ListGeneration => Volatile.Read(ref listGeneration);
+
+    /// <summary>Yeni kopya indirildi: bir sonraki okuma dosyadan yeniden yuklesin.</summary>
+    internal static void ReloadRadarList()
+    {
+        Interlocked.Increment(ref listGeneration);
+        Volatile.Write(ref radarList, null);
+    }
+
+    /// <summary>{ alan: { karo anahtari: ad } } -> { karo anahtari: ad }. Bozuk metinde istisna.</summary>
+    internal static Dictionary<string, string> ParseList(string text)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        using var json = System.Text.Json.JsonDocument.Parse(text);
+        foreach (var area in json.RootElement.EnumerateObject())
+        {
+            foreach (var tile in area.Value.EnumerateObject())
+            {
+                map[tile.Name] = tile.Value.GetString() ?? "";
+            }
+        }
+
+        return map;
+    }
+
     /// <summary>
     ///     Radar'in listesi: { alan: { karo anahtari: ad } }. Alan ayrimi atlaniyor: anahtarlar
-    ///     karo yoluyla birlikte zaten alana ozgu. Dosya exe'nin yaninda; yoksa sadece genel kural calisir.
+    ///     karo yoluyla birlikte zaten alana ozgu. Once exe'nin yanindaki dosya, yoksa indirilen kopya;
+    ///     ikisi de yoksa sadece genel kural calisir.
     /// </summary>
     private static Dictionary<string, string> RadarList
     {
         get
         {
-            if (radarList is not null) { return radarList; }
+            if (Volatile.Read(ref radarList) is { } loaded) { return loaded; }
 
+            // Okurken yeni kopya inerse eski okumayi saklama; bir sonraki cagri yenisini yukler.
+            var generation = ListGeneration;
             var map = new Dictionary<string, string>(StringComparer.Ordinal);
             try
             {
-                var file = Path.Combine(AppContext.BaseDirectory, "important_tgt_files.txt");
-                if (File.Exists(file))
-                {
-                    using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
-                    foreach (var area in json.RootElement.EnumerateObject())
-                    {
-                        foreach (var tile in area.Value.EnumerateObject())
-                        {
-                            map[tile.Name] = tile.Value.GetString() ?? "";
-                        }
-                    }
-                }
+                var file = File.Exists(LocalListPath) ? LocalListPath : CachePath;
+                if (File.Exists(file)) { map = ParseList(File.ReadAllText(file)); }
             }
             catch
             {
                 // Bozuk liste haritayi durdurmasin; genel kural yine calisir.
             }
 
-            radarList = map;
+            if (generation == ListGeneration) { Volatile.Write(ref radarList, map); }
             return map;
         }
     }

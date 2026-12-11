@@ -17,7 +17,7 @@
 
 - 🗺️ **Whole map on entry** — the explored *and* unexplored layout, lined up with the game's own large map as you zoom and pan.
 - 👹 **Monsters by rarity** — 🔴 normal · 🔵 magic · 🟡 rare · 🟤 unique. Each rarity can be switched off or resized.
-- 🚪 **Exit paths** — a coloured route from you to the exits it can find, with a label at the end. Far-away exits need an optional list ([`data/README.md`](data/README.md)); without it you get the doors the game has already loaded, usually just the one you came in by.
+- 🚪 **Exit paths** — a coloured route from you to every exit, with its name at the end, as soon as you enter an area — however far away they are. The exit list comes from the community GameHelper2 Radar plugin and is downloaded at start ([`data/README.md`](data/README.md)).
 - 🗂️ **Paths tab** — search an exit by its name and untick it to remove its route, marker and label.
 - 🧭 **Atlas** — maps on the atlas ringed and named in their biome's colour (colours are yours to pick), search by map or biome name, and a shortest route to any map with the number of maps before it. Open the atlas once in game; it covers the maps you have looked at.
 - 💰 **Loot prices** — valuable items on the ground are shown with their [poe.ninja](https://poe.ninja) price; pick the league, the minimum value and the currency in the **Loot** tab.
@@ -25,7 +25,7 @@
 - 🆕 **Path of Exile 2 1.0** — updated for the 1.0 release (tested on the Steam client).
 - ⚡ **Quick** — a new area is picked up in about 0.1–0.2 s.
 - 🔄 **Kept current** — updated quickly, especially at league starts and after game updates; it offers each new version itself when you start it.
-- 🔒 **Read-only** — it only reads game memory. It does not modify the game, inject code or send input. Online it only fetches poe.ninja prices and checks GitHub for updates.
+- 🔒 **Read-only** — it only reads game memory. It does not modify the game, inject code or send input. Online it only fetches poe.ninja prices, the exit list from GameHelper2's GitHub repository, and checks GitHub for updates.
 
 ## 🚀 Quick start
 
@@ -60,7 +60,11 @@ dotnet build MapOverlay/MapOverlay.csproj -c Release
 - **MapView** — development / calibration tool
 - **MapScan** — memory diagnostics used to find the offsets
 
-Far-away exits, and their names, come from an optional list that is not shipped here, see [`data/README.md`](data/README.md). The radar runs without it, but then only doors the game has already loaded get a route (usually just the one you came in by); the others appear once you get close to them, labelled by the door's own name.
+Far-away exits, and their names, come from the `important_tgt_files.txt` list of the Radar plugin in [GameHelper2](https://github.com/Gordin/GameHelper2) (by Gordin and Lafko). It is not stored in this repository: the radar downloads it from there at start, see [`data/README.md`](data/README.md).
+
+## 🙏 Credits
+
+- Exit list (`important_tgt_files.txt`): the Radar plugin of [GameHelper2](https://github.com/Gordin/GameHelper2) by Gordin and Lafko.
 
 ## ❤️ Support
 

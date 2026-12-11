@@ -91,6 +91,9 @@ internal sealed partial class OverlayContext : ApplicationContext
 
         // Yeni surum var mi (OverlayContext.Update.cs); arka planda, harita beklemiyor.
         this.StartUpdateCheck();
+
+        // Uzak cikislarin listesi: Gordin'in GameHelper2 deposundan (ExitListFeed.cs); arka planda.
+        ExitListFeed.Start();
     }
 
     /// <summary>Overlay'in gordugu yeni cikis adlari Paths sekmesinin listesine ekleniyor.</summary>

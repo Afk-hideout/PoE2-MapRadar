@@ -56,6 +56,7 @@ internal sealed partial class OverlayForm
     private System.Threading.Timer? pathTimer;
     private PathTarget[] pathTargets = Array.Empty<PathTarget>();
     private List<TileExits.Target>? tileTargets;
+    private int tileListGeneration;
     private ulong pathArea;
     private byte[]? costGrid;
     private int costWidth;
@@ -100,6 +101,13 @@ internal sealed partial class OverlayForm
                 this.costGrid = null;
                 this.doorCount = -1;
                 this.pathArea = area;
+            }
+
+            // Cikis listesi yeni indirildiyse (ExitListFeed) bu alanin karolari yeni listeyle yeniden eslensin.
+            if (this.tileListGeneration != TileExits.ListGeneration)
+            {
+                this.tileTargets = null;
+                this.tileListGeneration = TileExits.ListGeneration;
             }
 
             // Karolar statik: alan basina bir kez.
