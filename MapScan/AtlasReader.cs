@@ -148,12 +148,7 @@ internal static class AtlasReader
         var nodes = new List<Node>();
         foreach (var element in Children(handle, panel))
         {
-            var slot = ReadPtr(handle, element + AtlasLayout.Children);
-            if (slot == 0) { continue; }
-            var data = ReadPtr(handle, slot + AtlasLayout.DataSlot);
-            if (data == 0) { continue; }
-
-            var row = ReadPtr(handle, data + AtlasLayout.NameRow);
+            var row = ReadPtr(handle, element + AtlasLayout.NameRow);
             if (row == 0) { continue; }
             if (!names.TryGetValue(row, out var named))
             {
@@ -162,7 +157,7 @@ internal static class AtlasReader
 
             if (named is not { } n) { continue; }
 
-            var block = Read(handle, data + AtlasLayout.GridX, 16);
+            var block = Read(handle, element + AtlasLayout.GridX, 16);
             if (block is null) { continue; }
             var x = BitConverter.ToInt32(block, 0);
             var y = BitConverter.ToInt32(block, 4);

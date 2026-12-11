@@ -38,7 +38,8 @@ internal static class UiFinder
     private const int OffUnscaledSize = 0x270;
     private const int OffShift = 0x350;
     private const int OffDefaultShift = 0x358;
-    private const int OffZoom = 0x390;
+    // 1.0 yamasi (11.12.2026): 0x390 artik hep 1; haritayi yakinlastirinca degisen deger 0x394 (0x398 de ayni)
+    private const int OffZoom = 0x394;
 
     private const int FlagShouldModifyPos = 0x0A;
     private const int FlagIsVisible = 0x0B;
