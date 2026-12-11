@@ -38,7 +38,7 @@
 
 > Every release lists the SHA-256 of its zip in the release notes, so you can check a download (or scan it) yourself.
 
-> The radar cannot see whether the game's map is open, so it follows your Tab presses. If the two ever get out of step, press **Flip radar** in **Settings** (also in the tray menu) once.
+> The radar cannot see whether the game's map is open, so it follows your Tab presses. If the two ever get out of step, press the flip key once (**F9** by default; any key or mouse button can be set in **Settings** → *Flip radar key*), or use **Flip radar** in **Settings** or the tray menu.
 
 > The memory layout it reads belongs to one game build. After a patch the constants may need re-deriving — the `MapScan` tools are there for that.
 

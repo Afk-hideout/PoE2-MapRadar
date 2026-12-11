@@ -55,13 +55,20 @@ internal sealed class SettingsForm : Form
         updates.CheckedChanged += (_, _) => this.settings.CheckUpdates = updates.Checked;
 
         var flipLabel = new Label { Text = "Flip radar key", AutoSize = true, Location = new Point(16, updates.Bottom + 14) };
-        var flipKey = new HotKeyBox(settings.FlipKey, k => { settings.FlipKey = k; apply(); });
+        var flipKey = new HotKeyBox(settings.FlipKey, k => { settings.FlipKey = k; apply(); }, allowMouse: true);
         flipKey.SetBounds(130, updates.Bottom + 10, 110, 24);
+        var flipHint = new Label
+        {
+            Text = "click it, then press any key or mouse button",
+            AutoSize = true,
+            ForeColor = SystemColors.GrayText,
+            Location = new Point(flipKey.Right + 8, updates.Bottom + 14),
+        };
 
         var radarPage = new TabPage("Radar") { UseVisualStyleBackColor = true };
         radarPage.Controls.AddRange(new Control[]
         {
-            colorLabel, this.colorButton, thicknessLabel, this.thicknessBox, monsters, radar, updates, flipLabel, flipKey,
+            colorLabel, this.colorButton, thicknessLabel, this.thicknessBox, monsters, radar, updates, flipLabel, flipKey, flipHint,
         });
 
         var atlas = new AtlasPage(settings, overlay, apply) { Location = new Point(0, 0) };
