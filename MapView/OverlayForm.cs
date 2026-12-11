@@ -485,7 +485,22 @@ internal sealed partial class OverlayForm : Form
         if (down && !this.tabWasDown) { this.radarOn = !this.radarOn; }
 
         this.tabWasDown = down;
+
+        // Esitleme kisayolu: Tab takibi ters dustuyse paneli acmadan duzeltmek icin.
+        var flip = inFront && this.FlipKey != Keys.None && Down((int)(this.FlipKey & Keys.KeyCode)) &&
+                   Down(0x11) == this.FlipKey.HasFlag(Keys.Control) &&
+                   Down(0x10) == this.FlipKey.HasFlag(Keys.Shift) &&
+                   Down(VkMenu) == this.FlipKey.HasFlag(Keys.Alt);
+
+        if (flip && !this.flipWasDown) { this.radarOn = !this.radarOn; }
+
+        this.flipWasDown = flip;
     }
+
+    private bool flipWasDown;
+
+    /// <summary>Radari tersleyen kisayol (ayar penceresi); None = kisayol yok.</summary>
+    internal Keys FlipKey = Keys.None;
 
     /// <summary>
     ///     Radarin acik/kapali durumunu tersler. Oyunun haritasi bizimkiyle ters dustuyse
@@ -734,7 +749,7 @@ internal sealed partial class OverlayForm : Form
     {
         try
         {
-            this.PaintOverlay(e);
+            if (!this.PaintAtlas(e)) { this.PaintOverlay(e); }
             this.PaintNotice(e);
         }
         catch
@@ -812,6 +827,9 @@ internal sealed partial class OverlayForm : Form
         // ustune (OverlayForm.Monsters.cs), oyuncu isareti en uste.
         this.PaintPaths(e, m, p);
         this.PaintMonsters(e, m);
+        this.PaintMechanics(e, m);
+        this.PaintLoot(e, m);
+        this.PaintFavours(e);
 
             if (this.calibrating)
             {

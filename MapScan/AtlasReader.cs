@@ -1,0 +1,234 @@
+using System.Text;
+
+namespace Poe2Map;
+
+/// <summary>
+///     Atlas ekranini bellekten okur. Panel modul imzasi ya da cocuk sirasiyla degil,
+///     YAPISIYLA bulunuyor: bilinen herhangi bir UI ogesinden koke cikilip agac taraniyor,
+///     baglantilari kendi harita cocuklarini birlestiren oge paneldir.
+/// </summary>
+internal static class AtlasReader
+{
+    internal readonly record struct Node(
+        ulong Element, int X, int Y, string Id, string Name, byte Biome, byte Status)
+    {
+        internal bool Accessible => (this.Status & 0x01) != 0;
+        internal bool Completed => (this.Status & 0x03) == 0x03;
+
+        /// <summary>Girilip basarisiz olunan harita: bir daha girilemiyor.</summary>
+        internal bool Failed => (this.Status & 0x03) == 0x02;
+    }
+
+    internal readonly record struct Edge(int X1, int Y1, int X2, int Y2);
+
+    private const int MaxChildren = 10000;
+    private const int MaxVisited = 60000;
+
+    internal static ulong FindPanel(IntPtr handle, ulong anyElement)
+    {
+        // koke cik
+        var root = anyElement;
+        for (var i = 0; i < 64; i++)
+        {
+            if (UiFinder.Reread(handle, root) is not { } e || e.ParentPtr == 0) { break; }
+            root = e.ParentPtr;
+        }
+
+        if (root == 0) { return 0; }
+
+        var queue = new Queue<(ulong Address, int Depth)>();
+        var seen = new HashSet<ulong> { root };
+        queue.Enqueue((root, 0));
+        ulong best = 0;
+        var bestCount = 0;
+        var names = new Dictionary<ulong, (string Id, string Name)?>();
+
+        while (queue.Count > 0 && seen.Count < MaxVisited)
+        {
+            var (address, depth) = queue.Dequeue();
+            if (EdgeCount(handle, address) > 0)
+            {
+                var joined = JoinedEdges(handle, address, names);
+                if (joined > bestCount) { best = address; bestCount = joined; }
+            }
+
+            if (depth >= 6) { continue; }
+            foreach (var child in Children(handle, address))
+            {
+                if (seen.Add(child)) { queue.Enqueue((child, depth + 1)); }
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    ///     Atlas panelinin tanimi: baglantilarinin uclari KENDI harita cocuklarinin hucrelerine
+    ///     denk geliyor. Iki ucu da oyle olan baglanti sayisi; onda dokuzdan azsa 0.
+    /// </summary>
+    private static int JoinedEdges(IntPtr handle, ulong panel, Dictionary<ulong, (string Id, string Name)?> names)
+    {
+        var edges = ReadEdges(handle, panel);
+        if (edges.Count < 20) { return 0; }
+
+        var cells = ReadNodes(handle, panel, names).Select(n => (n.X, n.Y)).ToHashSet();
+        var joined = edges.Count(e => cells.Contains((e.X1, e.Y1)) && cells.Contains((e.X2, e.Y2)));
+        return joined * 10 >= edges.Count * 9 ? joined : 0;
+    }
+
+    /// <summary>Paneldeki baglanti sayisi; vektor baglanti vektorune benzemiyorsa 0.</summary>
+    internal static int EdgeCount(IntPtr handle, ulong panel)
+    {
+        if (!TryVector(handle, panel + AtlasLayout.Edges, out var first, out var bytes)) { return 0; }
+        if (bytes % AtlasLayout.EdgeStride != 0) { return 0; }
+
+        var count = bytes / AtlasLayout.EdgeStride;
+        if (count < 20 || count > 40000) { return 0; }
+
+        var head = Read(handle, first, AtlasLayout.EdgeStride * 20);
+        if (head is null) { return 0; }
+        // Ucuz on eleme: iki uc farkli ve birbirine yakin. Kaydin ilk alani (bir numara) oturumdan
+        // oturuma degisiyor, ona hic bakilmiyor. Asil sinav FindPanel'de: uclar panelin haritalari mi.
+        for (var i = 0; i < 20; i++)
+        {
+            var at = i * AtlasLayout.EdgeStride;
+            var x1 = BitConverter.ToInt32(head, at + 4);
+            var y1 = BitConverter.ToInt32(head, at + 8);
+            var x2 = BitConverter.ToInt32(head, at + 12);
+            var y2 = BitConverter.ToInt32(head, at + 16);
+            if (!InGrid(x1) || !InGrid(y1) || !InGrid(x2) || !InGrid(y2)) { return 0; }
+            if ((x1 == x2 && y1 == y2) || Math.Abs(x1 - x2) > 40 || Math.Abs(y1 - y2) > 40) { return 0; }
+        }
+
+        return count;
+    }
+
+    internal static List<Edge> ReadEdges(IntPtr handle, ulong panel)
+    {
+        var edges = new List<Edge>();
+        var count = EdgeCount(handle, panel);
+        if (count == 0 || !TryVector(handle, panel + AtlasLayout.Edges, out var first, out _)) { return edges; }
+
+        var data = Read(handle, first, count * AtlasLayout.EdgeStride);
+        if (data is null) { return edges; }
+        for (var i = 0; i < count; i++)
+        {
+            var at = i * AtlasLayout.EdgeStride;
+            var edge = new Edge(
+                BitConverter.ToInt32(data, at + 4), BitConverter.ToInt32(data, at + 8),
+                BitConverter.ToInt32(data, at + 12), BitConverter.ToInt32(data, at + 16));
+            if (InGrid(edge.X1) && InGrid(edge.Y1) && InGrid(edge.X2) && InGrid(edge.Y2))
+            {
+                edges.Add(edge);
+            }
+        }
+
+        return edges;
+    }
+
+    internal static IReadOnlyList<ulong> Children(IntPtr handle, ulong element)
+    {
+        if (!TryVector(handle, element + AtlasLayout.Children, out var first, out var bytes)) { return Array.Empty<ulong>(); }
+        if (bytes % 8 != 0 || bytes / 8 > MaxChildren) { return Array.Empty<ulong>(); }
+
+        var data = Read(handle, first, bytes);
+        if (data is null) { return Array.Empty<ulong>(); }
+
+        var list = new ulong[bytes / 8];
+        for (var i = 0; i < list.Length; i++) { list[i] = BitConverter.ToUInt64(data, i * 8); }
+        return list;
+    }
+
+    /// <summary>
+    ///     Panelin cocuklarindan harita dugumlerini okur. Dugum olmayan cocuk (gemi dugmesi,
+    ///     susleme) adi okunamadigi icin kendiliginden eleniyor.
+    /// </summary>
+    internal static List<Node> ReadNodes(IntPtr handle, ulong panel, Dictionary<ulong, (string Id, string Name)?> names)
+    {
+        var nodes = new List<Node>();
+        foreach (var element in Children(handle, panel))
+        {
+            var slot = ReadPtr(handle, element + AtlasLayout.Children);
+            if (slot == 0) { continue; }
+            var data = ReadPtr(handle, slot + AtlasLayout.DataSlot);
+            if (data == 0) { continue; }
+
+            var row = ReadPtr(handle, data + AtlasLayout.NameRow);
+            if (row == 0) { continue; }
+            if (!names.TryGetValue(row, out var named))
+            {
+                names[row] = named = ReadName(handle, row);
+            }
+
+            if (named is not { } n) { continue; }
+
+            var block = Read(handle, data + AtlasLayout.GridX, 16);
+            if (block is null) { continue; }
+            var x = BitConverter.ToInt32(block, 0);
+            var y = BitConverter.ToInt32(block, 4);
+            if (!InGrid(x) || !InGrid(y)) { continue; }
+
+            nodes.Add(new Node(element, x, y, n.Id, n.Name,
+                block[AtlasLayout.Biome - AtlasLayout.GridX], block[AtlasLayout.Status - AtlasLayout.GridX]));
+        }
+
+        return nodes;
+    }
+
+    // Math.Abs(int.MinValue) hata firlatiyor; rastgele bellekte cikabiliyor
+    private static bool InGrid(int value) => value is >= -10000 and <= 10000;
+
+    private static (string, string)? ReadName(IntPtr handle, ulong row)
+    {
+        var header = ReadPtr(handle, row);
+        if (header == 0) { return null; }
+        var id = ReadText(handle, ReadPtr(handle, header));
+        var name = ReadText(handle, ReadPtr(handle, header + 8));
+        return id is null || name is null || !id.All(c => char.IsAsciiLetterOrDigit(c) || c == '_') ? null : (id, name);
+    }
+
+    private static string? ReadText(IntPtr handle, ulong address)
+    {
+        if (address == 0) { return null; }
+        var data = Read(handle, address, 128) ?? Read(handle, address, 32);
+        if (data is null) { return null; }
+
+        var text = Encoding.Unicode.GetString(data);
+        var end = text.IndexOf('\0');
+        if (end >= 0) { text = text[..end]; }
+        return text.Length is > 0 and <= 64 && !text.Any(char.IsControl) ? text : null;
+    }
+
+    private static bool TryVector(IntPtr handle, ulong at, out ulong first, out int bytes)
+    {
+        first = 0;
+        bytes = 0;
+        var data = Read(handle, at, 16);
+        if (data is null) { return false; }
+
+        first = BitConverter.ToUInt64(data, 0);
+        var last = BitConverter.ToUInt64(data, 8);
+        if (!IsPointer(first) || !IsPointer(last) || last <= first || last - first > 4_000_000) { return false; }
+        bytes = (int)(last - first);
+        return true;
+    }
+
+    private static bool IsPointer(ulong value) => value is > 0x10000 and < 0x7FFFFFFF0000UL;
+
+    private static ulong ReadPtr(IntPtr handle, ulong address)
+    {
+        var data = Read(handle, address, 8);
+        if (data is null) { return 0; }
+        var value = BitConverter.ToUInt64(data, 0);
+        return IsPointer(value) ? value : 0;
+    }
+
+    private static byte[]? Read(IntPtr handle, ulong address, int length)
+    {
+        var data = new byte[length];
+        return Native.ReadProcessMemory(handle, (IntPtr)address, data, (IntPtr)length, out var got) &&
+               (long)got == length
+            ? data
+            : null;
+    }
+}

@@ -10,7 +10,7 @@ namespace Poe2Map;
 ///
 ///     Dosya elle de duzenlenebilir; bozuk satir varsayilani bozmuyor.
 /// </summary>
-internal sealed class OverlaySettings
+internal sealed partial class OverlaySettings
 {
     internal Color LineColor { get; set; } = Color.FromArgb(120, 170, 190);
 
@@ -62,6 +62,11 @@ internal sealed class OverlaySettings
                         break;
                     default:
                         ReadMonsterLine(settings, key, value);
+                        ReadAtlasLine(settings, key, value);
+                        ReadPathLine(settings, key, value);
+                        ReadFlipLine(settings, key, value);
+                        ReadLootLine(settings, key, value);
+                        ReadIconLine(settings, key, value);
                         break;
                 }
             }
@@ -120,6 +125,13 @@ internal sealed class OverlaySettings
                 lines.Add($"{name,-8} = {(this.MonsterVisible[i] ? "acik" : "kapali")} {this.MonsterSize[i]}");
             }
 
+            lines.AddRange(this.AtlasLines());
+            lines.AddRange(this.PathLines());
+            lines.AddRange(this.IconLines());
+            lines.AddRange(this.LootLines());
+            lines.Add("");
+            lines.Add("# Radari tersleyen kisayol");
+            lines.Add($"flip = {this.FlipKey}");
             File.WriteAllLines(FilePath, lines);
         }
         catch

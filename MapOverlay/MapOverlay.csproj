@@ -13,9 +13,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <PlatformTarget>x64</PlatformTarget>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <AssemblyName>MapOverlay</AssemblyName>
-    <!-- Her yayinda etiketle ayni olmali (v0.2.0 = 0.2.0); guncelleyici indirilen exe'nin surumunu buna gore sinar. -->
-    <Version>0.2.0</Version>
+    <AssemblyName>BunuYazanTosun</AssemblyName>
+    <!-- Her yayinda etiketle ayni olmali (v1.0.0 = 1.0.0); guncelleyici indirilen exe'nin surumunu buna gore sinar. -->
+    <Version>1.0.0</Version>
     <RootNamespace>Poe2Map</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
@@ -38,6 +38,17 @@
     <Compile Include="..\MapScan\FlowField.cs" Link="Shared\FlowField.cs" />
     <Compile Include="..\MapScan\TileReader.cs" Link="Shared\TileReader.cs" />
     <Compile Include="..\MapScan\TileExits.cs" Link="Shared\TileExits.cs" />
+    <Compile Include="..\MapView\OverlayForm.Atlas.cs" Link="Shared\OverlayForm.Atlas.cs" />
+    <Compile Include="..\MapView\OverlayForm.Mechanics.cs" Link="Shared\OverlayForm.Mechanics.cs" />
+    <Compile Include="..\MapView\OverlayForm.Loot.cs" Link="Shared\OverlayForm.Loot.cs" />
+    <Compile Include="..\MapView\OverlayForm.LootWatch.cs" Link="Shared\OverlayForm.LootWatch.cs" />
+    <Compile Include="..\MapView\OverlayForm.Favours.cs" Link="Shared\OverlayForm.Favours.cs" />
+    <Compile Include="..\MapView\LootPrices.cs" Link="Shared\LootPrices.cs" />
+    <Compile Include="..\MapScan\MechanicIcons.cs" Link="Shared\MechanicIcons.cs" />
+    <Compile Include="..\MapScan\UiText.cs" Link="Shared\UiText.cs" />
+    <Compile Include="..\MapScan\AtlasLayout.cs" Link="Shared\AtlasLayout.cs" />
+    <Compile Include="..\MapScan\AtlasReader.cs" Link="Shared\AtlasReader.cs" />
+    <Compile Include="..\MapScan\AtlasModel.cs" Link="Shared\AtlasModel.cs" />
   </ItemGroup>
 
   <ItemGroup>

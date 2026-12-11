@@ -111,6 +111,7 @@ internal sealed partial class OverlayForm
             var candidates = TileExits.WithEntities(this.tileTargets, entities);
             var exits = TileExits.Drawable(candidates);
             this.LogExits(candidates, exits.Count);
+            this.seenExitNames = exits.Select(x => x.Name).Distinct().ToArray();
 
             var rebuildAll = false;
             if (this.costGrid is null || doors.Count != this.doorCount)
@@ -158,6 +159,19 @@ internal sealed partial class OverlayForm
         }
     }
 
+    private HashSet<string> hiddenPaths = new(StringComparer.OrdinalIgnoreCase);
+    private volatile string[] seenExitNames = Array.Empty<string>();
+
+    /// <summary>Bu alanda cizilebilir cikislarin adlari.</summary>
+    internal string[] SeenExitNames => this.seenExitNames;
+
+    /// <summary>Adi bu kumede olan cikis hic cizilmiyor (yol, isaret, ad).</summary>
+    internal void SetHiddenPaths(IEnumerable<string> names)
+    {
+        this.hiddenPaths = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+        this.Invalidate();
+    }
+
     private string lastExitLog = "";
 
     /// <summary>
@@ -194,6 +208,8 @@ internal sealed partial class OverlayForm
 
         foreach (var target in targets)
         {
+            if (this.hiddenPaths.Contains(target.Exit.Name)) { continue; }
+
             var ex = (target.Exit.X - player.X) / PlayerPos.UnitsPerCell;
             var ey = (target.Exit.Y - player.Y) / PlayerPos.UnitsPerCell;
             var reached = (ex * ex) + (ey * ey) < ReachedCells * ReachedCells;

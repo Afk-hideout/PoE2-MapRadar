@@ -69,15 +69,20 @@ internal sealed partial class OverlayContext : ApplicationContext
 
         var menu = new ContextMenuStrip();
         menu.Items.Add("Settings", null, (_, _) => this.OpenSettings());
+        menu.Items.Add("Atlas", null, (_, _) => { this.OpenSettings(); this.settingsForm?.ShowAtlas(); });
         menu.Items.Add("Flip radar (sync with the game map)", null, (_, _) => this.overlay.FlipRadar());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Exit", null, (_, _) => this.ExitThread());
+        // tepsiden her cikista destek kutusu; kutu kapaninca program kapanir
+        menu.Items.Add("Exit", null, (_, _) => SupportReminder.Show(exiting: true, this.ExitThread));
 
         this.tray.Icon = SystemIcons.Application;
         this.tray.Text = "PoE2 Map Radar";
         this.tray.ContextMenuStrip = menu;
         this.tray.DoubleClick += (_, _) => this.OpenSettings();
         this.tray.Visible = true;
+
+        // her acilista destek kutusu (sag altta, kendiliginden kapanir)
+        SupportReminder.Show(exiting: false, closed: null);
 
         // 250 ms: alan degisimi artik tek bir isaretci okumasiyla algilaniyor, sik bakmak ucuz.
         this.timer.Interval = 250;
@@ -88,10 +93,30 @@ internal sealed partial class OverlayContext : ApplicationContext
         this.StartUpdateCheck();
     }
 
+    /// <summary>Overlay'in gordugu yeni cikis adlari Paths sekmesinin listesine ekleniyor.</summary>
+    private void RememberExitNames()
+    {
+        var added = false;
+        foreach (var name in this.overlay.SeenExitNames)
+        {
+            added |= this.settings.SeenPaths.Add(name);
+        }
+
+        if (this.settings.RememberIcons(this.overlay.SeenIconNames)) { added = true; }
+        if (added) { this.settings.Save(); }
+    }
+
     private void ApplySettings()
     {
         this.overlay.SetStyle(true, this.settings.LineColor, this.settings.Thickness);
         this.overlay.SetMonsterStyle(this.settings.MonsterVisible, this.settings.MonsterSize);
+        this.overlay.SetHiddenPaths(this.settings.HiddenPaths);
+        this.overlay.FlipKey = this.settings.FlipKey;
+        this.overlay.SetMechanicFilter(this.settings.IconEnabled);
+        this.overlay.SetLootStyle(this.settings.LootStyle);
+        this.overlay.SetLootWatch(this.settings.LootWatch);
+        if (this.settings.LootEnabled) { LootPrices.SetLeague(this.settings.LootLeague); }
+        this.overlay.SetAtlasStyle(this.settings.AtlasColoring, this.settings.AtlasRing, this.settings.BiomeColors);
     }
 
     private void OpenSettings()
@@ -102,8 +127,7 @@ internal sealed partial class OverlayContext : ApplicationContext
             return;
         }
 
-        this.settingsForm = new SettingsForm(
-            this.settings, this.ApplySettings, () => this.overlay.RadarOn, this.overlay.FlipRadar);
+        this.settingsForm = new SettingsForm(this.settings, this.ApplySettings, this.overlay);
 
         // Panel on plana gecince oyun arkada kaliyor; harita gizlenirse yaptigin
         // ayarin sonucu gorulmez.
@@ -201,6 +225,7 @@ internal sealed partial class OverlayContext : ApplicationContext
         }
 
         this.EnsureElement();
+        this.RememberExitNames();
         this.LogState();
     }
 

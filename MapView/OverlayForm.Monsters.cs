@@ -95,6 +95,8 @@ internal sealed partial class OverlayForm
         {
             lock (this.entityCache) { this.entityCache.Clear(); }
             this.trackedMonsters = Array.Empty<(ulong, int)>();
+            this.ResetMechanics();
+            this.ResetLoot();
 
             // Eski alanin yollari yeni alanin haritasi uzerinde bes saniye durmasin.
             this.pathTargets = Array.Empty<PathTarget>();
@@ -171,7 +173,8 @@ internal sealed partial class OverlayForm
                 }
             }
 
-            this.trackedMonsters = found.ToArray();
+            // Yuksek nadirlik en son cizilsin: ust uste binen noktalarda rare / unique ustte kalsin.
+            this.trackedMonsters = found.OrderBy(m => m.Item2).ToArray();
         }
         catch (Exception ex)
         {

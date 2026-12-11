@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text;
 
 namespace Poe2Map;
@@ -67,6 +67,7 @@ internal static class Program
                 "exits" => ExitsCommand.Run(),
                 "tiles" => TilesCommand.Run(),
                 "arealink" => AreaLinkCommand.Run(),
+                "atlas" => AtlasCommand.Run(),
                 "camera" => args.Length > 1 && args[1].Equals("track", StringComparison.OrdinalIgnoreCase)
                     ? CameraFinder.Track()
                     : CameraFinder.Run(args.Length > 1 && args[1].Equals("all", StringComparison.OrdinalIgnoreCase)),

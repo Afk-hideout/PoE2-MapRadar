@@ -93,11 +93,14 @@ internal static class EntityReader
     }
 
     /// <summary>Varligin yolunu ve bilesen adreslerini okur. Varlik basina bir kez yeterli.</summary>
-    internal static EntityInfo? ReadInfo(IntPtr h, ulong entity)
+    internal static EntityInfo? ReadInfo(IntPtr h, ulong entity, bool anyFlag = false)
     {
         var e = new byte[0x90];
         if (!Read(h, entity, e)) { return null; }
-        if ((e[0x8C] & 1) != 0) { return null; }
+
+        // anyFlag: yer esyasinin esya varliginda +0x8C bit 0 bayrak degil, zamanla degisiyor (PoE1 21.11.2026,
+        // PoE2 06.12.2026: yerdeki esya yanip sonuyordu); orada yok sayilir.
+        if (!anyFlag && (e[0x8C] & 1) != 0) { return null; }
 
         var details = BitConverter.ToUInt64(e, 0x08);
         var compFirst = BitConverter.ToUInt64(e, 0x10);
@@ -165,6 +168,12 @@ internal static class EntityReader
     {
         monster = default;
         if (!info.IsMonster) { return false; }
+
+        // Rare canavarin modlari gorunmez yardimci varliklar olarak TAM USTUNDE duruyor
+        // (MonsterMods/..., Daemon/...), "canavar" sayiliyor ve nadirlikleri normal: kirmizi
+        // nokta sari noktayi ortuyordu (05.12.2026 olcumu: 8 rare, nadirligi degisen 0).
+        if (info.Path.Contains("/MonsterMods/", StringComparison.Ordinal) ||
+            info.Path.Contains("/Daemon/", StringComparison.Ordinal)) { return false; }
 
         // "Monster" bileseni olmayanlar canavar degil: arena susleri, aura nesneleri.
         if (!info.Components.ContainsKey("Monster")) { return false; }

@@ -18,17 +18,22 @@
 - 🗺️ **Whole map on entry** — the explored *and* unexplored layout, lined up with the game's own large map as you zoom and pan.
 - 👹 **Monsters by rarity** — 🔴 normal · 🔵 magic · 🟡 rare · 🟤 unique. Each rarity can be switched off or resized.
 - 🚪 **Exit paths** — a coloured route from you to the exits it can find, with a label at the end. Far-away exits need an optional list ([`data/README.md`](data/README.md)); without it you get the doors the game has already loaded, usually just the one you came in by.
+- 🗂️ **Paths tab** — search an exit by its name and untick it to remove its route, marker and label.
+- 🧭 **Atlas** — maps on the atlas ringed and named in their biome's colour (colours are yours to pick), search by map or biome name, and a shortest route to any map with the number of maps before it. Open the atlas once in game; it covers the maps you have looked at.
+- 💰 **Loot prices** — valuable items on the ground are shown with their [poe.ninja](https://poe.ninja) price; pick the league, the minimum value and the currency in the **Loot** tab.
+- ✨ **League mechanics** — Breach, Essence, Ritual, Strongbox, Shrine, Expedition and more marked on the radar with their names; choose which ones in the **Mechanics** tab.
+- 🆕 **Path of Exile 2 1.0** — updated for the 1.0 release (tested on the Steam client).
 - ⚡ **Quick** — a new area is picked up in about 0.1–0.2 s.
 - 🔄 **Kept current** — updated quickly, especially at league starts and after game updates; it offers each new version itself when you start it.
-- 🔒 **Read-only** — it only reads game memory. It does not modify the game, inject code or send input.
+- 🔒 **Read-only** — it only reads game memory. It does not modify the game, inject code or send input. Online it only fetches poe.ninja prices and checks GitHub for updates.
 
 ## 🚀 Quick start
 
 1. Download the latest zip from **Releases** and unzip it (no .NET install needed), or build it yourself (see below).
 2. Start Path of Exile 2 and enter an area.
-3. Run `MapOverlay.exe` — a tray icon appears.
+3. Run `BunuYazanTosun.exe` — a tray icon appears.
 4. Press **Tab** to open the game's large map. The radar opens and closes with Tab, and only draws while the game is in front.
-5. Tray icon → **Settings** for line colour, thickness and the monster icons.
+5. Tray icon → **Settings** for line colour, thickness and the monster icons, plus the **Atlas**, **Paths**, **Mechanics** and **Loot** tabs.
 6. When a new version is out, the radar asks at start and updates itself if you say yes (switch it off in **Settings** → *Check for updates at start*).
 
 > Every release lists the SHA-256 of its zip in the release notes, so you can check a download (or scan it) yourself.
@@ -56,6 +61,10 @@ dotnet build MapOverlay/MapOverlay.csproj -c Release
 - **MapScan** — memory diagnostics used to find the offsets
 
 Far-away exits, and their names, come from an optional list that is not shipped here, see [`data/README.md`](data/README.md). The radar runs without it, but then only doors the game has already loaded get a route (usually just the one you came in by); the others appear once you get close to them, labelled by the door's own name.
+
+## ❤️ Support
+
+The radar stays free. If it helps you, you can support its updates on [Patreon](https://www.patreon.com/c/afkhideout) (also linked in **Settings**).
 
 ## ⚠️ Disclaimer
 

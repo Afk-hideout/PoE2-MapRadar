@@ -225,6 +225,51 @@ internal static class UiFinder
                 p.Y + (e.SizeY * h / 2f) + e.DefShiftY);
     }
 
+    /// <summary>
+    ///     Bir ogenin cocuklarinin ekran merkezini toplu hesaplar: ebeveyn zinciri bir kez
+    ///     yurunuyor, her cocuk icin tek okuma yetiyor. Visible = oge ve butun atalari gorunur.
+    /// </summary>
+    internal static Projector? ChildProjector(
+        IntPtr handle, ulong parentAddress, int clientW, int clientH, int cull = 0)
+    {
+        if (clientW <= 0 || clientH <= 0) { return null; }
+
+        var chain = Chain(handle, parentAddress);
+        if (chain.Count == 0) { return null; }
+
+        var (x, y) = UnScaledPosition(chain, clientW, clientH, cull);
+        return new Projector(chain[0], x, y, chain.All(e => e.Visible), clientW, clientH, cull);
+    }
+
+    internal readonly record struct Projector(
+        UiElement Parent, float X, float Y, bool Visible, int ClientW, int ClientH, int Cull)
+    {
+        internal (float X, float Y)? Center(IntPtr handle, ulong address)
+        {
+            if (Reread(handle, address) is not { } child) { return null; }
+
+            var x = this.X;
+            var y = this.Y;
+            if (child.ShouldModifyPos) { x += this.Parent.ModX; y += this.Parent.ModY; }
+
+            var (w, h) = ScaleValue(child.ScaleIndex, child.LocalScale, this.ClientW, this.ClientH, this.Cull);
+            if (w == 0 || h == 0) { return null; }
+
+            if (this.Parent.ScaleIndex != child.ScaleIndex ||
+                Math.Abs(this.Parent.LocalScale - child.LocalScale) >= 1e-6f)
+            {
+                var (pw, ph) = ScaleValue(
+                    this.Parent.ScaleIndex, this.Parent.LocalScale, this.ClientW, this.ClientH, this.Cull);
+                x = x * pw / w;
+                y = y * ph / h;
+            }
+
+            var sx = ((x + child.RelX + (child.SizeX / 2f)) * w) + this.Cull;
+            var sy = (y + child.RelY + (child.SizeY / 2f)) * h;
+            return float.IsFinite(sx) && float.IsFinite(sy) ? (sx, sy) : null;
+        }
+    }
+
     /// <summary>Zincirin kac halkali oldugu - tanilama icin.</summary>
     internal static int ChainLength(IntPtr handle, ulong address) => Chain(handle, address).Count;
 

@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -31,6 +31,11 @@
     <Compile Include="..\MapScan\FlowField.cs" Link="FlowField.cs" />
     <Compile Include="..\MapScan\TileReader.cs" Link="TileReader.cs" />
     <Compile Include="..\MapScan\TileExits.cs" Link="TileExits.cs" />
+    <Compile Include="..\MapScan\AtlasLayout.cs" Link="AtlasLayout.cs" />
+    <Compile Include="..\MapScan\AtlasReader.cs" Link="AtlasReader.cs" />
+    <Compile Include="..\MapScan\AtlasModel.cs" Link="AtlasModel.cs" />
+    <Compile Include="..\MapScan\MechanicIcons.cs" Link="MechanicIcons.cs" />
+    <Compile Include="..\MapScan\UiText.cs" Link="UiText.cs" />
   </ItemGroup>
 
   <ItemGroup>
