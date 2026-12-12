@@ -197,7 +197,6 @@ internal sealed partial class OverlayForm : Form
     private bool centerHeldInit;
 
     private readonly System.Windows.Forms.Timer timer = new();
-    private Bitmap? map;
     private int gridWidth;
     private int gridHeight;
 
@@ -221,16 +220,9 @@ internal sealed partial class OverlayForm : Form
         this.StartPosition = FormStartPosition.Manual;
         this.DoubleBuffered = true;
 
-        // 60 kare/saniyeye yakin: oyunla ayni tempoda guncellensin ki hareket ederken kaymasin.
-        this.timer.Interval = 16;
-        this.timer.Tick += (_, _) =>
-        {
-            this.ReadLive();
-            this.TrackGameWindow();
-            this.FollowGameFocus();
-            this.Invalidate();
-        };
-        this.timer.Start();
+        // Kare temposu OverlayForm.Frame.cs'de: ekran birlestirmesine bagli bir is parcacigi,
+        // zamanlayici yalnizca bekci (eski 16 ms'lik zamanlayici gercekte 31 ms'de bir calisiyordu).
+        this.StartPacer();
     }
 
     // Kendi kalici tutamaci: konumu ve harita ogesini yuksek hizda kendisi okuyor.
@@ -522,6 +514,8 @@ internal sealed partial class OverlayForm : Form
             this.handle = IntPtr.Zero;
         }
 
+        if (disposing) { this.FreeTerrainCache(); }
+
         base.Dispose(disposing);
     }
 
@@ -611,50 +605,30 @@ internal sealed partial class OverlayForm : Form
         this.wallDistance ??= this.ComputeWallDistance();
         var distance = this.wallDistance;
 
-        var bmp = new Bitmap(width, height, PixelFormat.Format32bppArgb);
-        var data = bmp.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly,
-            PixelFormat.Format32bppArgb);
-
-        try
+        // Hucre basina boya numarasi: 1 cizgi, 2 dolgu (yuksek), 3 dolgu (alcak). Renkler, eskiden
+        // GDI+'in siyah zemine karistirdigi saydamliklarla (235 / 90 / 55) onceden karistiriliyor.
+        var index = new byte[(long)width * height];
+        for (var y = 0; y < height; y++)
         {
-            var row = new byte[data.Stride];
-            for (var y = 0; y < height; y++)
+            var line = y * width;
+            for (var x = 0; x < width; x++)
             {
-                Array.Clear(row);
-                var line = y * width;
-                for (var x = 0; x < width; x++)
+                var d = distance[line + x];
+                if (d == 0) { continue; }
+
+                if (this.outlineOnly)
                 {
-                    var d = distance[line + x];
-                    if (d == 0) { continue; }
-
-                    byte alpha;
-                    if (this.outlineOnly)
-                    {
-                        if (d > this.lineThickness) { continue; }
-                        alpha = 235;
-                    }
-                    else
-                    {
-                        alpha = (byte)(this.Cell(x, y) >= 5 ? 90 : 55);
-                    }
-
-                    var o = x * 4;
-                    row[o] = this.lineColor.B;
-                    row[o + 1] = this.lineColor.G;
-                    row[o + 2] = this.lineColor.R;
-                    row[o + 3] = alpha;
+                    if (d <= this.lineThickness) { index[line + x] = 1; }
                 }
-
-                Marshal.Copy(row, 0, data.Scan0 + y * data.Stride, data.Stride);
+                else
+                {
+                    index[line + x] = (byte)(this.Cell(x, y) >= 5 ? 2 : 3);
+                }
             }
         }
-        finally
-        {
-            bmp.UnlockBits(data);
-        }
 
-        this.map?.Dispose();
-        this.map = bmp;
+        var c = this.lineColor;
+        this.terrain = new TerrainImage(index, width, height, [0, OverBlack(c, 235), OverBlack(c, 90), OverBlack(c, 55)]);
         this.Invalidate();
     }
 
@@ -721,20 +695,36 @@ internal sealed partial class OverlayForm : Form
         return x % 2 == 0 ? this.raw[index] & 0x0F : this.raw[index] >> 4;
     }
 
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindow(IntPtr hWnd);
+
+    private long nextGameLookup;
+
     private void TrackGameWindow()
     {
         try
         {
-            var game = Native.FindGame();
-            if (game == null || game.MainWindowHandle == IntPtr.Zero) { return; }
-            this.gameWindow = game.MainWindowHandle;
+            // Oyun penceresi her karede ARANMIYOR: Native.FindGame butun surecleri listeliyor ve
+            // her karede cagrilmasi kare suresinin buyuk bir kismini yiyordu. Tutamac yasadigi
+            // surece yetiyor; oyun kapanip acilirsa ya da pencere degisirse 2 saniyede bulunuyor.
+            var now = Environment.TickCount64;
+            if (now >= this.nextGameLookup)
+            {
+                this.nextGameLookup = now + 2000;
+                var game = Native.FindGame();
+                if (game != null && game.MainWindowHandle != IntPtr.Zero) { this.gameWindow = game.MainWindowHandle; }
+            }
+
+            var window = this.gameWindow;
+            if (window == IntPtr.Zero || !IsWindow(window)) { return; }
 
             // Pencere degil ISTEMCI alani: pencere dikdortgeni baslik cubugunu ve kenarligi
             // da kapsiyor, oysa oyun sadece istemci alanina ciziyor. Pencereye gore
             // hizalarsak her sey baslik yuksekligi kadar asagi kayiyor.
-            if (!GetClientRect(game.MainWindowHandle, out var c)) { return; }
+            if (!GetClientRect(window, out var c)) { return; }
             var origin = new Point(0, 0);
-            if (!ClientToScreen(game.MainWindowHandle, ref origin)) { return; }
+            if (!ClientToScreen(window, ref origin)) { return; }
 
             var bounds = new Rectangle(origin.X, origin.Y, c.Right - c.Left, c.Bottom - c.Top);
             if (this.Bounds != bounds) { this.Bounds = bounds; }
@@ -745,32 +735,60 @@ internal sealed partial class OverlayForm : Form
         }
     }
 
+    /// <summary>
+    ///     Bos: zemin onbellegi her karede butun pencereyi kendisi kapliyor; kaplamayan yollar
+    ///     (atlas, harita kapali) OnPaint'te kendileri siyaha boyuyor. Pencere iki kez boyanmasin.
+    /// </summary>
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         try
         {
-            if (!this.PaintAtlas(e)) { this.PaintOverlay(e); }
-            this.PaintNotice(e);
+            var t = PaintProfile.Now;
+            bool drew;
+            if (this.PaintAtlas(e))
+            {
+                this.Profile.Add(PaintProfile.Atlas, t);
+                drew = true;
+            }
+            else
+            {
+                drew = this.PaintOverlay(e);
+            }
+
+            drew |= this.PaintNotice(e);
+            this.lastFrameEmpty = !drew;
         }
         catch
         {
             // Gecici bir bozuk deger uygulamayi cokertmesin; sonraki karede duzelir.
+            this.lastFrameEmpty = false;
         }
     }
 
-    private void PaintNotice(PaintEventArgs e)
+    private bool PaintNotice(PaintEventArgs e)
     {
-        if (this.notice.Length == 0 || DateTime.UtcNow > this.noticeUntil) { return; }
+        if (!this.NoticeShowing) { return false; }
 
         using var font = new Font(this.Font.FontFamily, 16f, FontStyle.Bold);
         using var brush = new SolidBrush(Color.FromArgb(255, 240, 120));
         e.Graphics.DrawString(this.notice, font, brush, 24f, 24f);
+        return true;
     }
 
-    private void PaintOverlay(PaintEventArgs e)
+    private bool NoticeShowing => this.notice.Length > 0 && DateTime.UtcNow <= this.noticeUntil;
+
+    /// <summary>Haritayi cizer; cizecek bir sey yoksa pencereyi siyaha (saydam) boyayip false doner.</summary>
+    private bool PaintOverlay(PaintEventArgs e)
     {
-        if (this.map is null || this.Player is not { } p) { return; }
-        if (this.HideWhenMapClosed && !this.mapOpen) { return; }
+        if (this.terrain is null || this.Player is not { } p || (this.HideWhenMapClosed && !this.mapOpen))
+        {
+            e.Graphics.Clear(Color.Black);
+            return false;
+        }
 
         float cos, sin;
         PointF center;
@@ -794,7 +812,11 @@ internal sealed partial class OverlayForm : Form
         // Canli degerler henuz okunmadiysa cos/sin sifir kalir; sifir matrisi GDI+
         // tarafindan reddediliyor ("Parameter is not valid") ve cizim hatasi tum
         // pencereyi kirmizi carpiya cevirir. Hazir olmadan cizmiyoruz.
-        if (Math.Abs(cos) < 1e-4f || Math.Abs(sin) < 1e-4f) { return; }
+        if (Math.Abs(cos) < 1e-4f || Math.Abs(sin) < 1e-4f)
+        {
+            e.Graphics.Clear(Color.Black);
+            return false;
+        }
 
         // Hucre -> ekran: (dx - dy) * cos , -(dx + dy) * sin
         var m = new Matrix(cos, -sin, -cos, -sin, 0, 0);
@@ -809,6 +831,15 @@ internal sealed partial class OverlayForm : Form
         m.TransformPoints(pts);
         m.Translate(center.X - pts[0].X, center.Y - pts[0].Y, MatrixOrder.Append);
 
+        // Zemin onbellekten (OverlayForm.TerrainCache.cs); donen matrisin otelemesi tam piksele
+        // yuvarlanmis, geri kalan her sey de onunla cizilsin ki zeminle ayni yere otursun.
+        var t = PaintProfile.Now;
+        var drawn = this.DrawTerrain(e.Graphics, m);
+        if (!ReferenceEquals(drawn, m)) { m.Dispose(); }
+        using var used = drawn;
+        m = drawn;
+        this.Profile.Add(PaintProfile.Terrain, t);
+
         // Oyuncunun kendi yeri: kaydirma varken merkezden ayrilmasi gerekiyor.
         var playerPts = new[] { new PointF(p.CellX + this.MapOffsetX, p.CellY + this.MapOffsetY) };
         m.TransformPoints(playerPts);
@@ -818,18 +849,24 @@ internal sealed partial class OverlayForm : Form
         e.Graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
         e.Graphics.PixelOffsetMode = PixelOffsetMode.Half;
 
-        var saved = e.Graphics.Transform;
-        e.Graphics.Transform = m;
-        e.Graphics.DrawImage(this.map, 0, 0, this.gridWidth, this.gridHeight);
-        e.Graphics.Transform = saved;
-
         // Cikis yollari haritanin ustune (OverlayForm.Paths.cs), canavarlar onlarin
         // ustune (OverlayForm.Monsters.cs), oyuncu isareti en uste.
+        t = PaintProfile.Now;
         this.PaintPaths(e, m, p);
+        this.Profile.Add(PaintProfile.Paths, t);
+
+        t = PaintProfile.Now;
         this.PaintMonsters(e, m);
+        this.Profile.Add(PaintProfile.Monsters, t);
+
+        t = PaintProfile.Now;
         this.PaintMechanics(e, m);
+        this.Profile.Add(PaintProfile.Mechanics, t);
+
+        t = PaintProfile.Now;
         this.PaintLoot(e, m);
         this.PaintFavours(e);
+        this.Profile.Add(PaintProfile.Loot, t);
 
             if (this.calibrating)
             {
@@ -848,5 +885,6 @@ internal sealed partial class OverlayForm : Form
         e.Graphics.DrawLine(pen, playerAt.X + 4, playerAt.Y, playerAt.X + 14, playerAt.Y);
         e.Graphics.DrawLine(pen, playerAt.X, playerAt.Y - 14, playerAt.X, playerAt.Y - 4);
         e.Graphics.DrawLine(pen, playerAt.X, playerAt.Y + 4, playerAt.X, playerAt.Y + 14);
+        return true;
     }
 }

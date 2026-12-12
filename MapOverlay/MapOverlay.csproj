@@ -18,6 +18,8 @@
     <Version>1.0.3</Version>
     <RootNamespace>Poe2Map</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- Gelistirme (Debug) derlemesi de iyilestirilsin: kullanicinin calistirdigi exe bu; JIT iyilestirmesi kapaliyken kare suresi uzuyor. -->
+    <Optimize>true</Optimize>
   </PropertyGroup>
 
   <ItemGroup>
@@ -61,6 +63,9 @@
     <Compile Include="..\MapScan\LocalPlayer.cs" Link="Shared\LocalPlayer.cs" />
     <Compile Include="..\MapView\Player.cs" Link="Shared\Player.cs" />
     <Compile Include="..\MapView\CrashLog.cs" Link="Shared\CrashLog.cs" />
+    <Compile Include="..\MapView\PaintProfile.cs" Link="Shared\PaintProfile.cs" />
+    <Compile Include="..\MapView\OverlayForm.Frame.cs" Link="Shared\OverlayForm.Frame.cs" />
+    <Compile Include="..\MapView\OverlayForm.TerrainCache.cs" Link="Shared\OverlayForm.TerrainCache.cs" />
   </ItemGroup>
 
 </Project>

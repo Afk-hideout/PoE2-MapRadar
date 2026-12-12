@@ -126,6 +126,7 @@ internal sealed partial class OverlayForm
         if (UiFinder.ChildProjector(h, panel, size.Width, size.Height) is not { Visible: true } projector) { return false; }
 
         var g = e.Graphics;
+        g.Clear(Color.Black); // arka plan artik ayrica boyanmiyor (OnPaintBackground bos)
         g.SmoothingMode = SmoothingMode.None; // saydamlik anahtariyla kenar yumusatma siyah hale birakiyor
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit;
 

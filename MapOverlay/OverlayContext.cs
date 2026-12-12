@@ -49,6 +49,7 @@ internal sealed partial class OverlayContext : ApplicationContext
     private int strikes;
     private int failures;
     private DateTime nextGameCheck = DateTime.MinValue;
+    private long lastSlowTickLog;
 
     /// <summary>
     ///     Bilinen alan yapilari. Eski olsalar da + AreaLayout.LocalPlayer'da guncel oyuncuyu gosteriyorlar;
@@ -86,7 +87,18 @@ internal sealed partial class OverlayContext : ApplicationContext
 
         // 250 ms: alan degisimi artik tek bir isaretci okumasiyla algilaniyor, sik bakmak ucuz.
         this.timer.Interval = 250;
-        this.timer.Tick += (_, _) => this.Tick();
+        this.timer.Tick += (_, _) =>
+        {
+            // Tik arayuz is parcaciginda; uzun surerse radarin karesi o kadar takiliyor.
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            this.Tick();
+            var ms = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            if (ms > 30 && Environment.TickCount64 - this.lastSlowTickLog > 10_000)
+            {
+                this.lastSlowTickLog = Environment.TickCount64;
+                CrashLog.Write($"yavas tik: {ms:0} ms (radar karesi bu kadar takildi)", null);
+            }
+        };
         this.timer.Start();
 
         // Yeni surum var mi (OverlayContext.Update.cs); arka planda, harita beklemiyor.
