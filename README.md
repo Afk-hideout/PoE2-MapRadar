@@ -17,7 +17,7 @@
 
 - 🗺️ **Whole map on entry** — the explored *and* unexplored layout, lined up with the game's own large map as you zoom and pan.
 - 👹 **Monsters by rarity** — 🔴 normal · 🔵 magic · 🟡 rare · 🟤 unique. Each rarity can be switched off or resized.
-- 🚪 **Exit paths** — a coloured route from you to every exit, with its name at the end, as soon as you enter an area — however far away they are. The exit list comes from the community GameHelper2 Radar plugin and is downloaded at start ([`data/README.md`](data/README.md)).
+- 🚪 **Exit paths** — a coloured route from you to every exit, with its name at the end, as soon as you enter an area — however far away they are. Boss arenas get a route too, labelled "Boss". The exit list comes from the community GameHelper2 Radar plugin and is downloaded at start ([`data/README.md`](data/README.md)).
 - 🗂️ **Paths tab** — search an exit by its name and untick it to remove its route, marker and label.
 - 🧭 **Atlas** — maps on the atlas ringed and named in their biome's colour (colours are yours to pick), search by map or biome name, and a shortest route to any map with the number of maps before it. Open the atlas once in game; it covers the maps you have looked at.
 - 💰 **Loot prices** — valuable items on the ground are shown with their [poe.ninja](https://poe.ninja) price; pick the league, the minimum value and the currency in the **Loot** tab.

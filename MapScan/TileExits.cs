@@ -11,7 +11,9 @@ namespace Poe2Map;
 ///       - Radar'in onemli karo listesi (important_tgt_files.txt; exe'nin yaninda yoksa 12.12.2026'dan
 ///         beri Gordin'in GameHelper2 deposundan indiriliyor, bkz. ExitListFeed): kapinin kesin alt
 ///         karosu ve gittigi yerin adi. Listede cikis olmayan yerler de var (odul veren
-///         noktalar, boss arenalari); parantezli adlar ve yolunda arena/boss gecenler eleniyor.
+///         noktalar, boss arenalari); parantezli adlar ve yolunda arena/boss gecenler cikis sayilmiyor.
+///         Bunlardan yolunda ya da adinda arena/boss gecenler 12.12.2026'dan beri "Boss" adiyla
+///         ayrica ciziliyor (LooksLikeBoss); odul noktalari hala eleniyor.
 ///       - Genel kural: yolunda transition/entrance/stairs gecen karolar. Listede olmayan
 ///         alanlarda da calisiyor; kapinin hangi alt karoda oldugu bilinmedigi icin metakaronun
 ///         ortasi aliniyor.
@@ -27,8 +29,13 @@ internal static class TileExits
     ///     oldugu belli degil. Cizilmez (ne yol, ne isaret, ne etiket - bkz. Drawable); yakininda
     ///     gercek bir kapi varligi cikarsa varligin adini alip cizilir (WithEntities).
     /// </summary>
-    internal readonly record struct Target(string Key, string Name, float X, float Y, bool Generic = false);
+    /// <remarks>
+    ///     Boss = Radar listesindeki bir boss arenasi (12.12.2026'dan beri): adi hep "Boss", kapi
+    ///     varliklarina yapismaz ve cikislarla birlestirilmez (arenanin yanindaki kapi kendi adiyla kalsin).
+    /// </remarks>
+    internal readonly record struct Target(string Key, string Name, float X, float Y, bool Generic = false, bool Boss = false);
 
+    private const string BossName = "Boss";
     private const float MergeDistance = 1000f;
     private const float EntitySnapDistance = 900f;
 
@@ -42,11 +49,19 @@ internal static class TileExits
 
         foreach (var tile in tiles)
         {
-            if (!radar.TryGetValue(tile.Key, out var name) || !LooksLikeExit(tile.Path, name)) { continue; }
+            if (!radar.TryGetValue(tile.Key, out var name)) { continue; }
 
             var (x, y) = TileReader.Center(tile);
-            targets.Add(new Target($"karo:{tile.Key}@{tile.TileX},{tile.TileY}", name.Trim(), x, y));
-            namedPaths.Add(tile.Path);
+            var key = $"karo:{tile.Key}@{tile.TileX},{tile.TileY}";
+            if (LooksLikeExit(tile.Path, name))
+            {
+                targets.Add(new Target(key, name.Trim(), x, y));
+                namedPaths.Add(tile.Path);
+            }
+            else if (LooksLikeBoss(tile.Path, name))
+            {
+                targets.Add(new Target(key, BossName, x, y, Boss: true));
+            }
         }
 
         foreach (var group in tiles.Where(t => IsGenericExit(t.Path) && !namedPaths.Contains(t.Path)).GroupBy(t => t.Path))
@@ -60,10 +75,11 @@ internal static class TileExits
         }
 
         // Ayni kapiya ait yakin girisleri tekillestir (listede ayni kapi icin iki alt karo olabiliyor).
+        // Boss hedefleri sadece birbirleriyle birlesir; yanlarindaki bir cikisi yutmasinlar.
         var merged = new List<Target>();
         foreach (var t in targets)
         {
-            if (merged.Any(m => Distance(m.X, m.Y, t.X, t.Y) < MergeDistance)) { continue; }
+            if (merged.Any(m => m.Boss == t.Boss && Distance(m.X, m.Y, t.X, t.Y) < MergeDistance)) { continue; }
             merged.Add(t);
         }
 
@@ -81,6 +97,7 @@ internal static class TileExits
             var best = EntitySnapDistance;
             for (var i = 0; i < result.Count; i++)
             {
+                if (result[i].Boss) { continue; } // kapi boss hedefine yapismasin
                 var d = Distance(result[i].X, result[i].Y, e.X, e.Y);
                 if (d < best) { best = d; nearest = i; }
             }
@@ -124,6 +141,13 @@ internal static class TileExits
         (!name.Contains('(') &&
          !path.Contains("arena", StringComparison.OrdinalIgnoreCase) &&
          !path.Contains("boss", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Cikis olmayan bir liste kaydi boss arenasi mi: yolunda ya da adinda arena/boss geciyor.</summary>
+    private static bool LooksLikeBoss(string path, string name) =>
+        path.Contains("arena", StringComparison.OrdinalIgnoreCase) ||
+        path.Contains("boss", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("arena", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("boss", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Ayni dosyanin karolarini komsuluga gore ayri kapilara bolur (bir alanda iki kez gecebilir).</summary>
     private static List<List<TileReader.Tile>> Clusters(List<TileReader.Tile> tiles)
