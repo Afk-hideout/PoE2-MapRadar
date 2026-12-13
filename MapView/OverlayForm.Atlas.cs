@@ -83,18 +83,26 @@ internal sealed partial class OverlayForm
             var element = this.MapElement;
             if (h == IntPtr.Zero || element == 0) { return; }
 
-            if (this.atlasPanel == 0 || AtlasReader.EdgeCount(h, this.atlasPanel) == 0)
+            var shown = this.atlasPanel != 0 && AtlasReader.EdgeCount(h, this.atlasPanel) > 0 &&
+                        UiFinder.ChildProjector(h, this.atlasPanel, 1920, 1080) is { Visible: true };
+            if (!shown)
             {
-                // atlas oyunda bir kez acilana kadar panel bos; arama ~30 ms, uc saniyede bir yeter
+                // Atlas oyunda bir kez acilana kadar panel bos. Oyun atlasi bazen yeni bir panelde aciyor;
+                // eskisi baglanti vektorunu koruyup gizli kaliyor (2026-12-13: 0x...5CE10 gizli, 895 kenar,
+                // 0 cocuk), o yuzden panel gorunmuyorsa da yeniden araniyor. Arama ~30 ms, uc saniyede bir yeter.
                 if (DateTime.UtcNow < this.nextPanelSearch) { return; }
                 this.nextPanelSearch = DateTime.UtcNow.AddSeconds(3);
-                this.atlasPanel = AtlasReader.FindPanel(h, element);
-                this.atlasNames.Clear();
-                if (this.atlasPanel == 0) { this.atlasBuilt = new(); return; }
-                CrashLog.Write($"atlas paneli bulundu 0x{this.atlasPanel:X}", null);
-            }
+                var found = AtlasReader.FindPanel(h, element);
+                if (found != this.atlasPanel)
+                {
+                    this.atlasPanel = found;
+                    this.atlasNames.Clear();
+                    if (found != 0) { CrashLog.Write($"atlas paneli bulundu 0x{found:X}", null); }
+                }
 
-            if (UiFinder.ChildProjector(h, this.atlasPanel, 1920, 1080) is not { Visible: true }) { return; }
+                if (found == 0) { this.atlasBuilt = new(); return; }
+                if (UiFinder.ChildProjector(h, found, 1920, 1080) is not { Visible: true }) { return; }
+            }
 
             var built = AtlasReader.ReadNodes(h, this.atlasPanel, this.atlasNames);
             this.Atlas.Merge(built, AtlasReader.ReadEdges(h, this.atlasPanel));

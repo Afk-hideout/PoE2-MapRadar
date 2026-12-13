@@ -49,6 +49,12 @@ internal static class AtlasReader
             if (EdgeCount(handle, address) > 0)
             {
                 var joined = JoinedEdges(handle, address, names);
+                // ekranda gorunen panel, gizli kalmis eskisinden once gelir
+                if (joined > 0 && UiFinder.ChildProjector(handle, address, 1920, 1080) is { Visible: true })
+                {
+                    joined += 1_000_000;
+                }
+
                 if (joined > bestCount) { best = address; bestCount = joined; }
             }
 
