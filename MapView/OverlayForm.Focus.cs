@@ -38,7 +38,12 @@ internal sealed partial class OverlayForm
     private static readonly IntPtr HwndTopMost = new(-1);
 
     private const long HideAfterMs = 200;
+
+    /// <summary>Cizilecek bir sey kalmayinca pencerenin gizlenmesi icin beklenen sure (kisa bosluklarda kapanip acilmasin).</summary>
+    private const long EmptyHideMs = 500;
+
     private long unfocusedSince;
+    private long emptySince;
     private long lastVisibilityLog;
     private long nextTopMostCheck;
     private long lastTopMostLog;
@@ -76,13 +81,23 @@ internal sealed partial class OverlayForm
         var gameActive = this.gameWindow != IntPtr.Zero && foreground == this.gameWindow;
         var wanted = this.calibrating || this.PanelOpen || gameActive;
 
+        // Cizilecek bir sey yoksa (Tab haritasi ve atlas kapali, yazi yok) pencere de gizleniyor. Saydam da olsa
+        // gorunen tam ekran pencere oyunun ekrana dogrudan basmasini engelliyor, DWM her karede birlestiriyor:
+        // 14.12.2026 olcum (RTX 3080, 239 Hz) ekran kartinda DWM radar acikken %26-31, radar kapaliyken %16;
+        // oyuncu FPS dususu bildirdi. Son kare bos cizildikten sonra (pencere saydamken) gizleniyor, yani yeniden
+        // gosterilince eski kare bir an gorunmuyor.
+        var now = Environment.TickCount64;
+        var empty = !this.calibrating && this.lastFrameEmpty && this.LooksEmpty();
+        if (!empty) { this.emptySince = 0; }
+        else if (this.emptySince == 0) { this.emptySince = now; }
+        var idle = empty && now - this.emptySince >= EmptyHideMs;
+
         // Gizlemek yavas, gostermek aninda: Alt+Tab animasyonu ya da kisa bir bildirim odagi bir an alirsa
         // overlay her seferinde kapanip acilmasin (bir kapat/ac DWM'nin oyunu yeniden birlestirmesine de yol aciyor).
-        var now = Environment.TickCount64;
         if (wanted) { this.unfocusedSince = 0; }
         else if (this.unfocusedSince == 0) { this.unfocusedSince = now; }
 
-        var shouldShow = wanted || (this.Visible && now - this.unfocusedSince < HideAfterMs);
+        var shouldShow = !idle && (wanted || (this.Visible && now - this.unfocusedSince < HideAfterMs));
 
         // Gosterilecekse ya da gorunuyorsa en ustte oldugundan emin ol; gosterilmeden hemen once zorla.
         if (shouldShow) { this.EnsureTopMost(force: !this.Visible); }
@@ -96,7 +111,7 @@ internal sealed partial class OverlayForm
         this.lastVisibilityLog = now;
         CrashLog.Write($"overlay {(shouldShow ? "gosterildi" : "gizlendi")}: " +
                        $"onplan {(gameActive ? "oyun" : OwnsWindow(foreground) ? "kendi pencere" : "baska pencere")}  " +
-                       $"panel {(this.PanelOpen ? "acik" : "kapali")}", null);
+                       $"panel {(this.PanelOpen ? "acik" : "kapali")}{(idle ? "  cizilecek bir sey yok" : "")}", null);
     }
 
     /// <summary>

@@ -15,7 +15,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <AssemblyName>BunuYazanTosun</AssemblyName>
     <!-- Her yayinda etiketle ayni olmali (v1.0.4 = 1.0.4); guncelleyici indirilen exe'nin surumunu buna gore sinar. -->
-    <Version>1.0.4</Version>
+    <Version>1.0.5</Version>
     <RootNamespace>Poe2Map</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <!-- Gelistirme (Debug) derlemesi de iyilestirilsin: kullanicinin calistirdigi exe bu; JIT iyilestirmesi kapaliyken kare suresi uzuyor. -->
@@ -40,10 +40,17 @@
     <Compile Include="..\MapScan\FlowField.cs" Link="Shared\FlowField.cs" />
     <Compile Include="..\MapScan\TileReader.cs" Link="Shared\TileReader.cs" />
     <Compile Include="..\MapScan\TileExits.cs" Link="Shared\TileExits.cs" />
+    <Compile Include="..\MapScan\GameLog.cs" Link="Shared\GameLog.cs" />
     <Compile Include="..\MapView\OverlayForm.Atlas.cs" Link="Shared\OverlayForm.Atlas.cs" />
+    <Compile Include="..\MapView\OverlayForm.AtlasTargets.cs" Link="Shared\OverlayForm.AtlasTargets.cs" />
+    <Compile Include="..\MapView\OverlayForm.AtlasAlerts.cs" Link="Shared\OverlayForm.AtlasAlerts.cs" />
+    <Compile Include="..\MapView\AtlasAlertForm.cs" Link="Shared\AtlasAlertForm.cs" />
     <Compile Include="..\MapView\OverlayForm.Mechanics.cs" Link="Shared\OverlayForm.Mechanics.cs" />
+    <Compile Include="..\MapView\OverlayForm.Rituals.cs" Link="Shared\OverlayForm.Rituals.cs" />
+    <Compile Include="..\MapView\OverlayForm.Incursions.cs" Link="Shared\OverlayForm.Incursions.cs" />
     <Compile Include="..\MapView\OverlayForm.Loot.cs" Link="Shared\OverlayForm.Loot.cs" />
     <Compile Include="..\MapView\OverlayForm.LootWatch.cs" Link="Shared\OverlayForm.LootWatch.cs" />
+    <Compile Include="..\MapView\LootLabelLayout.cs" Link="Shared\LootLabelLayout.cs" />
     <Compile Include="..\MapView\OverlayForm.Favours.cs" Link="Shared\OverlayForm.Favours.cs" />
     <Compile Include="..\MapView\LootPrices.cs" Link="Shared\LootPrices.cs" />
     <Compile Include="..\MapScan\MechanicIcons.cs" Link="Shared\MechanicIcons.cs" />

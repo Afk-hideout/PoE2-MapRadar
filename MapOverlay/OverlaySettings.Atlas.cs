@@ -2,12 +2,15 @@ using System.Globalization;
 
 namespace Poe2Map;
 
-/// <summary>Atlas ayarlari: boyama acik/kapali, halka yaricapi, biome basina renk.</summary>
+/// <summary>Atlas ayarlari: boyama acik/kapali, halka yaricapi, bulununca uyari verilecek haritalar, biome basina renk.</summary>
 internal sealed partial class OverlaySettings
 {
     internal bool AtlasColoring { get; set; } = true;
 
     internal int AtlasRing { get; set; } = 10;
+
+    /// <summary>Atlasta bulununca uyari kutusu cikan harita adlari, virgulle ayrilmis.</summary>
+    internal string AtlasAlerts { get; set; } = "";
 
     internal Color[] BiomeColors { get; } = (Color[])OverlayForm.DefaultBiomeColors.Clone();
 
@@ -22,6 +25,10 @@ internal sealed partial class OverlaySettings
                 else { settings.AtlasColoring = !part.StartsWith("kapali", StringComparison.OrdinalIgnoreCase); }
             }
         }
+        else if (key == "atlas-uyari")
+        {
+            settings.AtlasAlerts = value;
+        }
         else if (key.StartsWith("biome") && int.TryParse(key[5..], out var id) &&
                  id >= 0 && id < settings.BiomeColors.Length &&
                  int.TryParse(value.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb))
@@ -33,8 +40,9 @@ internal sealed partial class OverlaySettings
     private IEnumerable<string> AtlasLines()
     {
         yield return "";
-        yield return "# Atlas: boyama ve halka yaricapi, sonra biome renkleri";
+        yield return "# Atlas: boyama ve halka yaricapi, bulununca uyari verilecek haritalar, sonra biome renkleri";
         yield return $"atlas    = {(this.AtlasColoring ? "acik" : "kapali")} {this.AtlasRing}";
+        yield return $"atlas-uyari = {this.AtlasAlerts}";
         for (var i = 0; i < this.BiomeColors.Length; i++)
         {
             var c = this.BiomeColors[i];

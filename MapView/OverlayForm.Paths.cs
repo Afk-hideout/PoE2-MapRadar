@@ -57,6 +57,7 @@ internal sealed partial class OverlayForm
     private PathTarget[] pathTargets = Array.Empty<PathTarget>();
     private List<TileExits.Target>? tileTargets;
     private int tileListGeneration;
+    private int tileAreaGeneration;
     private ulong pathArea;
     private byte[]? costGrid;
     private int costWidth;
@@ -103,16 +104,21 @@ internal sealed partial class OverlayForm
                 this.pathArea = area;
             }
 
-            // Cikis listesi yeni indirildiyse (ExitListFeed) bu alanin karolari yeni listeyle yeniden eslensin.
-            if (this.tileListGeneration != TileExits.ListGeneration)
+            // Cikis listesi yeni indirildiyse (ExitListFeed) ya da oyunun gunlugu yeni bir alan kimligi
+            // yazdiysa (GameLog) bu alanin karolari yeniden eslensin. Kimlik satiri alan yuklenirken
+            // yaziliyor; alan ondan once gorulduyse bir sonraki turda dogru kimlikle yeniden eslenir.
+            GameLog.Poll(h);
+            if (this.tileListGeneration != TileExits.ListGeneration || this.tileAreaGeneration != GameLog.Generation)
             {
                 this.tileTargets = null;
                 this.tileListGeneration = TileExits.ListGeneration;
+                this.tileAreaGeneration = GameLog.Generation;
             }
 
             // Karolar statik: alan basina bir kez.
             this.tileTargets ??= TileExits.FromTiles(
-                TileReader.Read(h, area + AreaLayout.Terrain, gridX / TileReader.CellsPerTile, gridY / TileReader.CellsPerTile));
+                TileReader.Read(h, area + AreaLayout.Terrain, gridX / TileReader.CellsPerTile, gridY / TileReader.CellsPerTile),
+                GameLog.AreaId);
 
             var doors = new List<(float X, float Y)>();
             var entities = ExitFinder.Find(h, area, this.exitCache, doors);
@@ -198,7 +204,7 @@ internal sealed partial class OverlayForm
             ? $" {Math.Sqrt(((t.X - p.X) * (t.X - p.X)) + ((t.Y - p.Y) * (t.Y - p.Y))):F0}"
             : "";
 
-        CrashLog.Write($"cikislar: {drawn} cizilir, {candidates.Count - drawn} elendi, liste {TileExits.RadarListCount}  " +
+        CrashLog.Write($"cikislar: {drawn} cizilir, {candidates.Count - drawn} elendi, liste {TileExits.RadarListCount}, alan {GameLog.AreaId ?? "?"}  " +
                        string.Join("; ", candidates.Select(t => $"{(t.Generic ? "ELENDI " : "")}{t.Name}{Far(t)}")), null);
     }
 

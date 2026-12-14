@@ -109,6 +109,12 @@ internal sealed class AtlasModel
         lock (this.gate) { return this.nodes.TryGetValue(cell, out var n) ? n.Name : null; }
     }
 
+    /// <summary>Hucredeki harita bitirildi ya da basarisiz olundu mu (bilinmiyorsa false).</summary>
+    internal bool IsDone((int, int) cell)
+    {
+        lock (this.gate) { return this.nodes.TryGetValue(cell, out var n) && (n.Completed || n.Failed); }
+    }
+
     internal List<AtlasReader.Node> All()
     {
         lock (this.gate) { return this.nodes.Values.ToList(); }

@@ -46,7 +46,7 @@ internal static class ExitListFeed
             using var http = UpdateFeed.NewClient(TimeSpan.FromSeconds(20));
             http.MaxResponseContentBufferSize = MaxBytes;
             var text = await http.GetStringAsync(Url).ConfigureAwait(false);
-            var count = TileExits.ParseList(text).Count;
+            var count = TileExits.ParseList(text).Values.Sum(area => area.Count);
             if (count == 0) { throw new InvalidDataException("liste bos"); }
 
             var cache = TileExits.CachePath;

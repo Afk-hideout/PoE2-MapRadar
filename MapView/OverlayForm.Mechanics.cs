@@ -7,10 +7,17 @@ namespace Poe2Map;
 ///     Hangi simgenin cizilecegini ayar penceresindeki Mechanics sekmesi belirliyor (SetMechanicFilter).
 ///     Varlik listesi yarim saniyede bir geziliyor: uyanik VE uyuyan liste, cunku oyun gorulen nesneleri uyuyanda
 ///     tutuyor ve bu nesneler hareket etmiyor. Konum her karede okunuyor.
+///     Uyuyan liste buyuk (13.12.2026 MapTrenches: 33.700 varlik, tam gezinti 32 ms): iki saniyede bir TAMAMI geziliyor,
+///     aradaki turlarda son gezinti kullaniliyor; gecen tur cizilen bir varlik iki listede de yoksa (uyanik listeden
+///     uyuyana yeni gecti) uyuyan liste hemen yeniden geziliyor, isaret yanip sonmesin. Eskiden 8000 sinirliydi; genislik oncelikli gezinti agacin derin
+///     katlarini (~%75) kaciriyordu ve oyuncudan ~2000 birim uzaklasip uyuyan listeye gecen Incursion kaidesi haritadan
+///     dusuyordu. Mekanikle ilgisi olmayan varliklar onbellekte tek bir bos nesneyle tutuluyor.
 /// </summary>
 internal sealed partial class OverlayForm
 {
     private static readonly Font MechanicFont = new("Segoe UI", 10f, FontStyle.Bold);
+    private static readonly EntityReader.EntityInfo NotMechanic = new();
+    private const int SleepingWalkMs = 2000;
 
     private readonly Dictionary<(uint Id, ulong Entity), EntityReader.EntityInfo?> mechanicCache = new();
     private System.Threading.Timer? mechanicTimer;
@@ -23,6 +30,10 @@ internal sealed partial class OverlayForm
     private HashSet<ulong> previousMechanics = new();
     private DateTime nextLabelSearch = DateTime.MinValue;
     private string lastMechanicLog = "";
+    private List<(uint Id, ulong Entity)> sleepingNodes = new();
+    private HashSet<ulong> sleepingSet = new();
+    private HashSet<ulong> previousEntities = new();
+    private DateTime nextSleepingWalk = DateTime.MinValue;
 
     /// <summary>Gorulen simge adlari (ayar penceresinin listesi icin).</summary>
     internal string[] SeenIconNames => this.seenIcons;
@@ -39,8 +50,14 @@ internal sealed partial class OverlayForm
         this.mechanics = Array.Empty<(ulong, string, string)>();
         this.lastMechanicLog = "";
         this.ritualKind = null;
+        this.doneAltars.Clear();
         this.mechanicState.Clear();
         this.previousMechanics = new();
+        this.sleepingNodes = new();
+        this.sleepingSet = new();
+        this.previousEntities = new();
+        this.nextSleepingWalk = DateTime.MinValue;
+        this.ResetIncursionSites();
 
         this.mechanicTimer ??= new System.Threading.Timer(_ => this.RefreshMechanics(), null, 0, 500);
     }
@@ -57,21 +74,38 @@ internal sealed partial class OverlayForm
 
             var found = new Dictionary<ulong, (string Id, string Label)>();
             var unnamedAltars = new List<ulong>();
+            var altarObjects = new List<(ulong Render, int? State)>();
+            var altarIcons = new List<(ulong Render, string? Id)>();
+            var pedestals = new List<(ulong Render, string? Id)>();
+            var drawnEntities = new HashSet<ulong>();
             var seen = new HashSet<string>(this.seenIcons);
             var enabled = this.mechanicEnabled;
 
             lock (this.mechanicCache)
             {
-                foreach (var list in new[] { EntityReader.AwakeMap, EntityReader.SleepingMap })
+                var awake = EntityReader.ReadMapHeader(h, area + EntityReader.AwakeMap) is { } awakeHeader
+                    ? EntityReader.WalkMap(h, awakeHeader, 8000)
+                    : new List<(uint, ulong)>();
+                var awakeSet = new HashSet<ulong>(awake.Select(n => n.Item2));
+                var lost = this.previousEntities.Any(e => !awakeSet.Contains(e) && !this.sleepingSet.Contains(e));
+                if (lost || DateTime.UtcNow >= this.nextSleepingWalk)
                 {
-                    if (EntityReader.ReadMapHeader(h, area + list) is not { } header) { continue; }
+                    this.nextSleepingWalk = DateTime.UtcNow.AddMilliseconds(SleepingWalkMs);
+                    this.sleepingNodes = EntityReader.ReadMapHeader(h, area + EntityReader.SleepingMap) is { } sleepingHeader
+                        ? EntityReader.WalkMap(h, sleepingHeader, 200000)
+                        : new List<(uint, ulong)>();
+                    this.sleepingSet = new HashSet<ulong>(this.sleepingNodes.Select(n => n.Entity));
+                }
 
-                    foreach (var (id, entity) in EntityReader.WalkMap(h, header, 8000))
+                foreach (var nodes in new[] { awake, this.sleepingNodes })
+                {
+                    foreach (var (id, entity) in nodes)
                     {
                         var key = (id, entity);
                         if (!this.mechanicCache.TryGetValue(key, out var info))
                         {
                             info = EntityReader.ReadInfo(h, entity);
+                            if (info is not null && !MechanicCandidate(info)) { info = NotMechanic; }
                             this.mechanicCache[key] = info;
                         }
 
@@ -84,7 +118,26 @@ internal sealed partial class OverlayForm
                             MechanicIcons.MarkerLabel(h, animated) is { } marker)
                         {
                             seen.Add("ExpeditionMarker");
-                            if (enabled("ExpeditionMarker")) { found[markerRender] = ("ExpeditionMarker", marker); }
+                            if (enabled("ExpeditionMarker"))
+                            {
+                                found[markerRender] = ("ExpeditionMarker", marker);
+                                drawnEntities.Add(entity);
+                            }
+                            continue;
+                        }
+
+                        // Ritual sunaginin kendisi: simgesi yok ama uzaktakiler de listede (OverlayForm.Rituals.cs).
+                        if (info is { IsMonster: false } &&
+                            info.Path.EndsWith(RitualAltarPath, StringComparison.Ordinal) &&
+                            info.Components.TryGetValue("Render", out var altarRender) &&
+                            EntityReader.OwnedBy(h, altarRender, entity))
+                        {
+                            seen.Add(RitualAltarIcon);
+                            if (enabled(RitualAltarIcon))
+                            {
+                                altarObjects.Add((altarRender, RitualState(h, info)));
+                                drawnEntities.Add(entity);
+                            }
                             continue;
                         }
 
@@ -93,7 +146,10 @@ internal sealed partial class OverlayForm
                             !info.Components.TryGetValue("Render", out var render) ||
                             !EntityReader.OwnedBy(h, render, entity)) { continue; }
 
-                        if (MechanicIcons.ReadId(h, icon) is not { } name) { continue; }
+                        var iconId = MechanicIcons.ReadId(h, icon);
+                        if (info.Path.Contains(RitualFolder, StringComparison.Ordinal)) { altarIcons.Add((render, iconId)); }
+                        if (info.Path.EndsWith(IncursionPedestalPath, StringComparison.Ordinal)) { pedestals.Add((render, iconId)); }
+                        if (iconId is not { } name) { continue; }
 
                         seen.Add(name);
                         if (!enabled(name)) { continue; }
@@ -121,10 +177,13 @@ internal sealed partial class OverlayForm
                         }
 
                         found[render] = (name, label);
+                        drawnEntities.Add(entity);
                     }
                 }
             }
 
+            this.AddRitualAltars(h, altarObjects, altarIcons, found, unnamedAltars);
+            var spots = this.IncursionSpots(h, area, pedestals, found, seen, enabled);
             this.NameRitualAltars(h, unnamedAltars);
             if (this.ritualKind is { } learned)
             {
@@ -135,20 +194,23 @@ internal sealed partial class OverlayForm
             }
 
             // Birakilan / kullanilan nesne listeden dusebilir: yakindayken kaybolanlar gunluge yaziliyor.
-            foreach (var gone in this.previousMechanics.Where(r => !found.ContainsKey(r)))
+            foreach (var gone in this.previousMechanics.Where(r => !found.ContainsKey(r) && !this.doneAltars.Contains(r)))
             {
                 CrashLog.Write($"mekanik listeden dustu: {this.mechanicState.GetValueOrDefault(gone, "?")}", null);
             }
 
             this.previousMechanics = found.Keys.ToHashSet();
+            this.previousEntities = drawnEntities;
             this.seenIcons = seen.ToArray();
             this.mechanics = found.Select(p => (p.Key, p.Value.Id, p.Value.Label)).ToArray();
+            this.mechanicSpots = spots;
 
-            var summary = string.Join(" ", found.Values.GroupBy(n => n.Label).OrderBy(g => g.Key).Select(g => $"{g.Key}x{g.Count()}"));
+            var labels = found.Values.Select(v => v.Label).Concat(spots.Select(s => s.Label));
+            var summary = string.Join(" ", labels.GroupBy(l => l).OrderBy(g => g.Key).Select(g => $"{g.Key}x{g.Count()}"));
             if (summary != this.lastMechanicLog)
             {
                 this.lastMechanicLog = summary;
-                CrashLog.Write($"mekanikler: {found.Count} cizilir  {summary}", null);
+                CrashLog.Write($"mekanikler: {found.Count + spots.Length} cizilir  {summary}", null);
             }
         }
         catch (Exception ex)
@@ -161,83 +223,46 @@ internal sealed partial class OverlayForm
         }
     }
 
-    /// <summary>
-    ///     Bir sunagin yazisi ("Contaminated Ritual Altar") yerde gorunur olunca tur ogrenilir ve o haritadaki BUTUN
-    ///     sunaklara yazilir (kullanici: bir haritada farkli tur ritual olamaz). Tur, ilk sunaga yaklasilana kadar
-    ///     bilinmiyor: yazi yalniz ekrandaki nesneler icin var.
-    /// </summary>
-    private void NameRitualAltars(IntPtr h, List<ulong> unnamed)
-    {
-        if (unnamed.Count == 0 || this.Player is not { } player || this.MapElement == 0 || DateTime.UtcNow < this.nextLabelSearch) { return; }
-        this.nextLabelSearch = DateTime.UtcNow.AddSeconds(2);
-
-        var near = new List<(ulong Render, double Distance)>();
-        var buffer = new byte[8];
-        foreach (var render in unnamed)
-        {
-            if (!EntityReader.Read(h, render + EntityReader.RenderPosition, buffer)) { continue; }
-            var dx = BitConverter.ToSingle(buffer, 0) - player.X;
-            var dy = BitConverter.ToSingle(buffer, 4) - player.Y;
-            var distance = Math.Sqrt((dx * dx) + (dy * dy));
-            if (distance < 3500) { near.Add((render, distance)); }
-        }
-
-        if (near.Count == 0) { return; }
-
-        var texts = UiText.Find(h, this.MapElement, new System.Text.RegularExpressions.Regex(@"Ritual Altar\s*$"));
-        var kinds = texts
-            .Select(t => t.Replace("Ritual Altar", "", StringComparison.Ordinal).Trim())
-            .Select(k => k.Length == 0 ? "Ritual" : $"{k} Ritual")
-            .Distinct()
-            .ToList();
-
-        // Bir haritada butun sunaklar ayni turde: ilk gorulen tur haritadaki hepsinin adi olur.
-        if (kinds.Count > 0 && this.ritualKind is null)
-        {
-            this.ritualKind = kinds[0];
-
-            // Tur, uzaktan okunabilen bir seyle (sunagin modeli) eslesiyor mu diye: ogrenilen turle birlikte modeller yaziliyor.
-            CrashLog.Write($"ritual turu ogrenildi: {kinds[0]}  sunak modelleri: {string.Join(", ", this.RitualModels(h).Distinct())}", null);
-        }
-    }
-
-    /// <summary>Alandaki ritual nesnelerinin model adlari (Animated bileseni +0x190 -> yazi), tur ile karsilastirmak icin.</summary>
-    private IEnumerable<string> RitualModels(IntPtr h)
-    {
-        lock (this.mechanicCache)
-        {
-            foreach (var info in this.mechanicCache.Values)
-            {
-                if (info is null || !info.Path.Contains("/Ritual/", StringComparison.Ordinal) ||
-                    !info.Components.TryGetValue("Animated", out var animated)) { continue; }
-
-                var pointer = new byte[8];
-                if (!EntityReader.Read(h, animated + 0x190, pointer)) { continue; }
-                var text = new byte[64];
-                if (!EntityReader.Read(h, BitConverter.ToUInt64(pointer, 0), text)) { continue; }
-                var s = System.Text.Encoding.ASCII.GetString(text).Split('\0')[0];
-                if (s.Length > 3) { yield return $"{System.IO.Path.GetFileName(info.Path)}={s}"; }
-            }
-        }
-    }
+    /// <summary>Mekanik olarak cizilebilecek varlik: simgeli, Expedition isareti ya da ritual nesnesi; canavar degil.</summary>
+    private static bool MechanicCandidate(EntityReader.EntityInfo info) =>
+        !info.IsMonster &&
+        (info.Components.ContainsKey("MinimapIcon") ||
+         info.Path.EndsWith("/ExpeditionMarker", StringComparison.Ordinal) ||
+         info.Path.Contains(RitualFolder, StringComparison.Ordinal));
 
     private void PaintMechanics(PaintEventArgs e, Matrix transform)
     {
         var list = this.mechanics;
+        var spots = this.mechanicSpots;
         var h = this.handle;
-        if (list.Length == 0 || h == IntPtr.Zero) { return; }
+        if ((list.Length == 0 && spots.Length == 0) || h == IntPtr.Zero) { return; }
 
-        var points = new PointF[list.Length];
-        var valid = new bool[list.Length];
+        // Varliga bagli isaretlerin konumu her karede okunuyor; sabit yerler (Incursion karolari) listenin sonunda.
+        var count = list.Length + spots.Length;
+        var points = new PointF[count];
+        var valid = new bool[count];
+        var ids = new string[count];
+        var labels = new string[count];
         var buffer = new byte[8];
         for (var i = 0; i < list.Length; i++)
         {
+            ids[i] = list[i].Id;
+            labels[i] = list[i].Label;
             if (!EntityReader.Read(h, list[i].Render + EntityReader.RenderPosition, buffer)) { continue; }
             var x = BitConverter.ToSingle(buffer, 0);
             var y = BitConverter.ToSingle(buffer, 4);
             if (!float.IsFinite(x) || !float.IsFinite(y) || x <= 0 || y <= 0) { continue; }
 
             points[i] = new PointF((x / PlayerPos.UnitsPerCell) + this.MapOffsetX, (y / PlayerPos.UnitsPerCell) + this.MapOffsetY);
+            valid[i] = true;
+        }
+
+        for (var j = 0; j < spots.Length; j++)
+        {
+            var i = list.Length + j;
+            ids[i] = spots[j].Id;
+            labels[i] = spots[j].Label;
+            points[i] = new PointF((spots[j].X / PlayerPos.UnitsPerCell) + this.MapOffsetX, (spots[j].Y / PlayerPos.UnitsPerCell) + this.MapOffsetY);
             valid[i] = true;
         }
 
@@ -248,12 +273,12 @@ internal sealed partial class OverlayForm
         g.SmoothingMode = SmoothingMode.None;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit;
 
-        for (var i = 0; i < list.Length; i++)
+        for (var i = 0; i < count; i++)
         {
             var p = points[i];
             if (!valid[i] || p.X < -20 || p.Y < -20 || p.X > this.ClientSize.Width + 20 || p.Y > this.ClientSize.Height + 20) { continue; }
 
-            var rgb = MechanicIcons.Rgb(list[i].Id);
+            var rgb = MechanicIcons.Rgb(ids[i]);
             var color = Color.FromArgb(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
             const float r = 9f;
             var diamond = new[] { new PointF(p.X, p.Y - r), new PointF(p.X + r, p.Y), new PointF(p.X, p.Y + r), new PointF(p.X - r, p.Y) };
@@ -262,7 +287,7 @@ internal sealed partial class OverlayForm
             using var outline = new Pen(Color.FromArgb(20, 20, 20), 2f);
             g.DrawPolygon(outline, diamond);
 
-            var text = list[i].Label;
+            var text = labels[i];
             var size = g.MeasureString(text, MechanicFont);
             using var back = new SolidBrush(Color.FromArgb(20, 20, 20));
             g.FillRectangle(back, p.X - (size.Width / 2f), p.Y - r - size.Height - 1, size.Width, size.Height);

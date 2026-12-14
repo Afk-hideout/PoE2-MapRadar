@@ -132,6 +132,7 @@ internal sealed partial class OverlayContext : ApplicationContext
         this.overlay.SetLootWatch(this.settings.LootWatch);
         if (this.settings.LootEnabled) { LootPrices.SetLeague(this.settings.LootLeague); }
         this.overlay.SetAtlasStyle(this.settings.AtlasColoring, this.settings.AtlasRing, this.settings.BiomeColors);
+        this.overlay.SetAtlasAlerts(this.settings.AtlasAlerts);
     }
 
     private void OpenSettings()

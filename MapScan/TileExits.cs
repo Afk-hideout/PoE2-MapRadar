@@ -39,11 +39,16 @@ internal static class TileExits
     private const float MergeDistance = 1000f;
     private const float EntitySnapDistance = 900f;
 
-    private static Dictionary<string, string>? radarList;
+    /// <summary>Listede her alanda gecerli kayitlarin alan adi.</summary>
+    private const string AnyArea = "*";
 
-    internal static List<Target> FromTiles(List<TileReader.Tile> tiles)
+    private static Dictionary<string, Dictionary<string, string>>? radarList;
+
+    /// <param name="tiles">Alanin karolari.</param>
+    /// <param name="areaId">Alan kimligi (GameLog); null ise listenin butun alanlari eslesir.</param>
+    internal static List<Target> FromTiles(List<TileReader.Tile> tiles, string? areaId = null)
     {
-        var radar = RadarList;
+        var radar = ListFor(areaId);
         var targets = new List<Target>();
         var namedPaths = new HashSet<string>(StringComparer.Ordinal);
 
@@ -129,7 +134,41 @@ internal static class TileExits
     internal static List<Target> Drawable(List<Target> targets) => targets.Where(t => !t.Generic).ToList();
 
     /// <summary>Yuklenen Radar listesindeki anahtar sayisi (0 = liste yok); gunluge yaziliyor.</summary>
-    internal static int RadarListCount => RadarList.Count;
+    internal static int RadarListCount => RadarList.Values.Sum(area => area.Count);
+
+    /// <summary>
+    ///     Bu alanda gecerli kayitlar: "*", alanin kendi kayitlari ve baska alanlarin kapi/merdiven kayitlari
+    ///     (yolunda transition/entrance/stairs gecen karo; ayni karo birden cok kayitta varsa alaninki kazanir).
+    ///     Kapi ve merdiven adi her alanda dogru: Sun Temple (MapSunTemple) listede yok ama Utzaal'in (G3_12)
+    ///     "Stairs Up" kayitlari orada zigguratin merdivenlerini gosteriyor - 13.12.2026'da alan ayrimi ilk
+    ///     eklendiginde bunlar da kesilmis, haritada hic yol kalmamisti. Sunak, sandik, gorev noktasi gibi
+    ///     kayitlar ise yalniz kendi alaninda: G3_4'un sunak kaydi Atziri's Temple'da 36 kez eslesiyordu.
+    ///     Kimlik bilinmiyorsa butun alanlarin butun kayitlari.
+    /// </summary>
+    private static Dictionary<string, string> ListFor(string? areaId)
+    {
+        var list = RadarList;
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var (area, tiles) in list)
+        {
+            var own = areaId is null || area == AnyArea || area.Equals(areaId, StringComparison.OrdinalIgnoreCase);
+            if (own) { continue; }
+            foreach (var (key, name) in tiles)
+            {
+                if (IsGenericExit(key)) { map[key] = name; }
+            }
+        }
+
+        var owned = areaId is null ? list.Keys.ToList() : new List<string> { AnyArea, areaId };
+        foreach (var area in owned)
+        {
+            if (!list.TryGetValue(area, out var tiles)) { continue; }
+            foreach (var (key, name) in tiles) { map[key] = name; }
+        }
+
+        return map;
+    }
 
     private static bool IsGenericExit(string path) =>
         path.Contains("transition", StringComparison.OrdinalIgnoreCase) ||
@@ -208,16 +247,22 @@ internal static class TileExits
         Volatile.Write(ref radarList, null);
     }
 
-    /// <summary>{ alan: { karo anahtari: ad } } -> { karo anahtari: ad }. Bozuk metinde istisna.</summary>
-    internal static Dictionary<string, string> ParseList(string text)
+    /// <summary>{ alan: { karo anahtari: ad } }; alan adlari buyuk/kucuk harf ayirmaz. Bozuk metinde istisna.</summary>
+    internal static Dictionary<string, Dictionary<string, string>> ParseList(string text)
     {
-        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        var map = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
         using var json = System.Text.Json.JsonDocument.Parse(text);
         foreach (var area in json.RootElement.EnumerateObject())
         {
+            if (!map.TryGetValue(area.Name, out var tiles))
+            {
+                tiles = new Dictionary<string, string>(StringComparer.Ordinal);
+                map[area.Name] = tiles;
+            }
+
             foreach (var tile in area.Value.EnumerateObject())
             {
-                map[tile.Name] = tile.Value.GetString() ?? "";
+                tiles[tile.Name] = tile.Value.GetString() ?? "";
             }
         }
 
@@ -225,11 +270,12 @@ internal static class TileExits
     }
 
     /// <summary>
-    ///     Radar'in listesi: { alan: { karo anahtari: ad } }. Alan ayrimi atlaniyor: anahtarlar
-    ///     karo yoluyla birlikte zaten alana ozgu. Once exe'nin yanindaki dosya, yoksa indirilen kopya;
-    ///     ikisi de yoksa sadece genel kural calisir.
+    ///     Radar'in listesi: { alan: { karo anahtari: ad } }. Karo anahtarlari alana ozgu degil (zindan
+    ///     sunagi gibi karolar bircok alanda geciyor); hangi alanin kayitlarinin kullanilacagini
+    ///     ListFor seciyor. Once exe'nin yanindaki dosya, yoksa indirilen kopya; ikisi de yoksa sadece
+    ///     genel kural calisir.
     /// </summary>
-    private static Dictionary<string, string> RadarList
+    private static Dictionary<string, Dictionary<string, string>> RadarList
     {
         get
         {
@@ -237,7 +283,7 @@ internal static class TileExits
 
             // Okurken yeni kopya inerse eski okumayi saklama; bir sonraki cagri yenisini yukler.
             var generation = ListGeneration;
-            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            var map = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
             try
             {
                 var file = File.Exists(LocalListPath) ? LocalListPath : CachePath;

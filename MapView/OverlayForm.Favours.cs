@@ -35,11 +35,12 @@ internal sealed partial class OverlayForm
                 return;
             }
 
-            if (this.uiRoot == 0) { this.uiRoot = UiText.Root(h, this.MapElement); }
-
             if (!this.FavourWindowStillOpen(h) && DateTime.UtcNow >= this.nextFavourSearch)
             {
                 this.nextFavourSearch = DateTime.UtcNow.AddSeconds(1.5);
+                // Kok her aramada tazelenir: oyun arayuz agacini yeniden kurunca eski kok olu bir agaca bakiyordu
+                // (2026-12-13: kok 329467A2C10 -> 327AB572C90, pencere hic bulunmadi).
+                this.uiRoot = UiText.Root(h, this.MapElement);
                 this.favourWindow = this.FindFavourWindow(h);
             }
 
@@ -125,7 +126,10 @@ internal sealed partial class OverlayForm
         if (rarity == 3)
         {
             var art = item.Components.TryGetValue("RenderItem", out var renderItem) ? ReadText(h, PlayerChain.ReadPointer(h, renderItem + 0x28)) : null;
-            each = art is not null && art.Contains("/Uniques/", StringComparison.Ordinal) ? LootPrices.UniqueDivine(NameFromArt(art), name) : null;
+            // Yerdeki unique'teki gibi once resim dosyasiyla (OverlayForm.Loot.cs), yoksa resimden turetilen adla.
+            each = art is null ? null
+                : LootPrices.UniqueByArt(LootPrices.ArtFile(art), name)?.Divine
+                  ?? (art.Contains("/Uniques/", StringComparison.Ordinal) ? LootPrices.UniqueDivine(NameFromArt(art), name) : null);
         }
         else
         {
@@ -140,11 +144,12 @@ internal sealed partial class OverlayForm
         return $"{price * LootPrices.PerDivine(style.Unit):0.##} {UnitName(style.Unit)}";
     }
 
-    private void PaintFavours(PaintEventArgs e)
+    /// <summary>Odul hucrelerinin fiyatlarini cizer; cizecek bir sey varsa true.</summary>
+    private bool PaintFavours(PaintEventArgs e)
     {
         var list = this.favours;
         var h = this.handle;
-        if (list.Length == 0 || h == IntPtr.Zero) { return; }
+        if (list.Length == 0 || h == IntPtr.Zero) { return false; }
 
         var g = e.Graphics;
         var saved = g.SmoothingMode;
@@ -165,5 +170,6 @@ internal sealed partial class OverlayForm
         }
 
         g.SmoothingMode = saved;
+        return true;
     }
 }

@@ -49,6 +49,28 @@ internal sealed partial class OverlayForm
     /// </summary>
     private bool lastFrameEmpty;
 
+    /// <summary>
+    ///     WinForms cift tamponu (14.12.2026): varsayilan ust siniri 225x96 piksel. Overlay ondan buyuk oldugu icin
+    ///     WinForms her karede pencere boyunda gecici bir tampon aciyor (1920x1080'de 8 MB DIB; ilk yazista
+    ///     isletim sistemi her sayfayi sifirliyor) ve kare sonunda atiyordu. Sinir en buyuk ekran kadar olunca
+    ///     tek tampon her karede yeniden kullaniliyor. Olculen (1920x1080, zemin kopyasi + ekrana basma):
+    ///     kare basina 6.1 ms -> 2.3 ms. Her kare butun pencereyi kendisi boyuyor (zemin kopyasi ya da
+    ///     siyah), eski karenin artigi kalmaz.
+    /// </summary>
+    private static void FitPaintBuffer(Size size)
+    {
+        var max = BufferedGraphicsManager.Current.MaximumBuffer;
+        if ((long)size.Width * size.Height <= (long)max.Width * max.Height) { return; }
+
+        BufferedGraphicsManager.Current.MaximumBuffer = new Size(Math.Max(max.Width, size.Width + 1), Math.Max(max.Height, size.Height + 1));
+    }
+
+    protected override void OnClientSizeChanged(EventArgs e)
+    {
+        FitPaintBuffer(this.ClientSize);
+        base.OnClientSizeChanged(e);
+    }
+
     private void StartPacer()
     {
         // DwmFlush beklemezse yedek bekleme Sleep ile; 1 ms hassasiyet yalnizca bu sureci etkiliyor.
@@ -93,10 +115,12 @@ internal sealed partial class OverlayForm
     /// <summary>Bu kare bos mu olacak: hizalama yok, yazi yok, harita cizilmiyor, atlas gorunmuyor.</summary>
     private bool LooksEmpty()
     {
-        if (this.calibrating || this.NoticeShowing) { return false; }
+        if (this.calibrating || this.NoticeShowing || this.favours.Length > 0) { return false; }
         if (this.terrain is not null && this.Player is not null && !(this.HideWhenMapClosed && !this.mapOpen)) { return false; }
 
         // Atlas yalnizca paneli biliniyorsa ve gorunurse cizilir; gorunurluk ucuz bir zincir okumasi.
+        // Oyunun gunlugu atlas kapali diyorsa o okuma da yok.
+        if (GameLog.AtlasOpen == false) { return true; }
         var h = this.handle;
         var panel = this.atlasPanel;
         if (h == IntPtr.Zero || panel == 0 || this.atlasBuilt.Count == 0) { return true; }

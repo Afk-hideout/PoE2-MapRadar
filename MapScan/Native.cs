@@ -41,6 +41,11 @@ internal static class Native
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool CloseHandle(IntPtr handle);
 
+    /// <summary>Surecin exe yolu (GameLog oyunun gunlugunu exe'nin klasorunde buluyor).</summary>
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "QueryFullProcessImageNameW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool QueryFullProcessImageName(IntPtr process, int flags, System.Text.StringBuilder name, ref int size);
+
     [DllImport("kernel32.dll", SetLastError = true)]
     internal static extern IntPtr VirtualQueryEx(
         IntPtr process, IntPtr address, out MemoryBasicInformation buffer, IntPtr length);

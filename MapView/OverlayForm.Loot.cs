@@ -12,7 +12,8 @@ namespace Poe2Map;
 ///         esya RenderItem bileseni +0x28 -> resim yolu (UTF-16): unique'te ".../Uniques/Shankgonne.dds", yani
 ///             tanimlanmamis unique'in adi (oyun gercek adi bellege yazmiyor, resim adi yetiyor)
 ///
-///     Fiyat: LootPrices (poe.ninja). Unique'lerin fiyati yok, yalniz adi yazilir. Yarim saniyede bir uyanik liste
+///     Fiyat: LootPrices (poe.ninja). Unique'in gercek adi ve fiyati resim dosyasiyla eslesiyor (UniqueByArt);
+///     poe.ninja'da olmayan unique'in yalniz resimden turetilen adi yazilir. Yarim saniyede bir uyanik liste
 ///     geziliyor; yer esyasi hareket etmedigi icin konum her karede okunuyor.
 /// </summary>
 internal sealed partial class OverlayForm
@@ -27,6 +28,7 @@ internal sealed partial class OverlayForm
     private (ulong Render, string Text, bool Unique, bool Watched)[] loots = Array.Empty<(ulong, string, bool, bool)>();
     private int lootRefreshing;
     private string lastLootLog = "";
+    private readonly Dictionary<string, SizeF> lootSizes = new();
 
     internal void SetLootStyle(LootStyle style)
     {
@@ -93,13 +95,19 @@ internal sealed partial class OverlayForm
                         var art = item.Components.TryGetValue("RenderItem", out var renderItem)
                             ? ReadText(h, PlayerChain.ReadPointer(h, renderItem + 0x28))
                             : null;
-                        var unique = art is not null && art.Contains("/Uniques/", StringComparison.Ordinal) ? NameFromArt(art) : "Unique";
+                        // Gercek ad ve fiyat poe.ninja'dan, resim dosyasiyla (resim adi cogu zaman gercek ad degil:
+                        // MirrorRing = Kalandra's Touch; o resim Uniques klasorunde bile degil, 544'te 25 boyle).
+                        // poe.ninja'da yoksa Uniques klasorundeki resmin adindan turetilen ad kalir.
+                        var known = art is not null ? LootPrices.UniqueByArt(LootPrices.ArtFile(art), name) : null;
+                        var artName = art is not null && art.Contains("/Uniques/", StringComparison.Ordinal) ? NameFromArt(art) : "Unique";
+                        var unique = known?.Name ?? artName;
 
                         // Izleme listesindeki unique: fiyata ve kutulara bakilmadan her zaman, kareli ve yolla.
-                        var watched = watch.Any(w => unique.Contains(w, StringComparison.OrdinalIgnoreCase));
+                        var watched = watch.Any(w => unique.Contains(w, StringComparison.OrdinalIgnoreCase) ||
+                                                     artName.Contains(w, StringComparison.OrdinalIgnoreCase));
 
                         // Fiyati varsa esige uyar; fiyati yoksa (ya da esigin altindaysa) "her zaman goster" kutusu belirler.
-                        if (LootPrices.UniqueDivine(unique, name) is { } price)
+                        if ((known?.Divine ?? LootPrices.UniqueDivine(unique, name)) is { } price)
                         {
                             if (price >= limit || style.Uniques || watched)
                             {
@@ -222,25 +230,60 @@ internal sealed partial class OverlayForm
 
         this.PaintLootRoutes(g, transform, list.Where(l => l.Watched).Select(l => l.Render));
 
+        var visible = new bool[list.Length];
+        var sizes = new SizeF[list.Length];
+        var framed = new bool[list.Length];
         for (var i = 0; i < list.Length; i++)
         {
             var p = points[i];
-            if (!valid[i] || p.X < -20 || p.Y < -20 || p.X > this.ClientSize.Width + 20 || p.Y > this.ClientSize.Height + 20) { continue; }
+            visible[i] = valid[i] && p.X >= -20 && p.Y >= -20 && p.X <= this.ClientSize.Width + 20 && p.Y <= this.ClientSize.Height + 20;
+            if (!visible[i]) { continue; }
 
-            var brush = list[i].Unique ? brown : gold;
-            g.FillRectangle(brush, p.X - 3, p.Y - 3, 7, 7);
-            var size = g.MeasureString(list[i].Text, LootFont);
-            g.FillRectangle(back, p.X - (size.Width / 2f), p.Y - 5 - size.Height, size.Width, size.Height);
-            g.DrawString(list[i].Text, LootFont, brush, p.X - (size.Width / 2f), p.Y - 5 - size.Height);
+            sizes[i] = this.LootTextSize(g, list[i].Text);
+            framed[i] = list[i].Watched;
+        }
 
-            // Izlenen unique: etiket kare icinde.
-            if (list[i].Watched)
+        // Yakin esyalarin etiketleri alt alta (LootLabelLayout.cs). Cizgiler once: kareler ve etiketler ustune biner.
+        var boxes = LootLabelLayout.Place(points, visible, sizes, framed);
+        using (var leader = new Pen(Color.FromArgb(170, 200, 200, 200), 1f))
+        {
+            for (var i = 0; i < list.Length; i++)
             {
-                using var frame = new Pen(Color.FromArgb(255, 60, 60), 2f);
-                g.DrawRectangle(frame, p.X - (size.Width / 2f) - 3, p.Y - 5 - size.Height - 3, size.Width + 6, size.Height + 6);
+                if (visible[i] && LootLabelLayout.LeaderEnd(points[i], boxes[i]) is { } end) { g.DrawLine(leader, points[i], end); }
             }
         }
 
+        for (var i = 0; i < list.Length; i++)
+        {
+            if (visible[i]) { g.FillRectangle(list[i].Unique ? brown : gold, points[i].X - 3, points[i].Y - 3, 7, 7); }
+        }
+
+        using var frame = new Pen(Color.FromArgb(255, 60, 60), 2f);
+        for (var i = 0; i < list.Length; i++)
+        {
+            if (!visible[i]) { continue; }
+
+            var box = boxes[i];
+            g.FillRectangle(back, box);
+            g.DrawString(list[i].Text, LootFont, list[i].Unique ? brown : gold, box.X, box.Y);
+
+            // Izlenen unique: etiket kare icinde.
+            if (list[i].Watched) { g.DrawRectangle(frame, box.X - 3, box.Y - 3, box.Width + 6, box.Height + 6); }
+        }
+
         g.SmoothingMode = saved;
+    }
+
+    /// <summary>Etiket boyu her karede yeniden olculmesin: yazi degismedikce ayni.</summary>
+    private SizeF LootTextSize(Graphics g, string text)
+    {
+        if (!this.lootSizes.TryGetValue(text, out var size))
+        {
+            if (this.lootSizes.Count > 512) { this.lootSizes.Clear(); }
+            size = g.MeasureString(text, LootFont);
+            this.lootSizes[text] = size;
+        }
+
+        return size;
     }
 }

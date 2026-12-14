@@ -3,7 +3,9 @@ namespace Poe2Map;
 /// <summary>
 ///     Ayar penceresinin Atlas sekmesi: biome renkleri, arama, hedef secimi. Arama kutusuna harita ya da
 ///     biome adi yazilinca oyunda yalnizca eslesenler isaretleniyor; listede bir haritaya
-///     cift tiklamak onu hedef yapip rotayi cizdiriyor.
+///     cift tiklamak onu hedeflere ekliyor (cikarmak "Remove target" ile; cift tikla cikarmak kazara
+///     siliniyordu). Birden fazla hedef olabilir, her birine ayri renkte rota ciziliyor; secilen hedefler
+///     listenin en ustunde.
 /// </summary>
 internal sealed class AtlasPage : UserControl
 {
@@ -18,6 +20,7 @@ internal sealed class AtlasPage : UserControl
     private readonly ListBox results = new();
     private readonly Label status = new();
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 1500 };
+    private Action? saveAlerts;
 
     internal AtlasPage(OverlaySettings settings, OverlayForm overlay, Action apply)
     {
@@ -69,21 +72,34 @@ internal sealed class AtlasPage : UserControl
         clearSearch.SetBounds(468, 32, 80, 28);
         clearSearch.Click += (_, _) => this.search.Clear();
 
-        this.results.SetBounds(180, 68, 368, 320);
+        this.results.SetBounds(180, 68, 368, 262);
         this.results.IntegralHeight = false;
-        this.results.DoubleClick += (_, _) => this.PickTarget();
+        this.results.DoubleClick += (_, _) =>
+        {
+            if (this.results.SelectedItem is Row row) { overlay.AddAtlasTarget(row.Cell); this.Fill(); }
+        };
 
-        var set = new Button { Text = "Set target" };
+        var set = new Button { Text = "Add target" };
         set.SetBounds(180, 394, 120, 30);
         set.Click += (_, _) => this.PickTarget();
 
-        var clear = new Button { Text = "Clear target" };
+        var clear = new Button { Text = "Remove target" };
         clear.SetBounds(308, 394, 120, 30);
-        clear.Click += (_, _) => { overlay.SetAtlasTarget(null); this.Fill(); };
+        clear.Click += (_, _) =>
+        {
+            if (this.results.SelectedItem is Row row) { overlay.RemoveAtlasTarget(row.Cell); }
+            this.Fill();
+        };
+
+        var clearAll = new Button { Text = "Clear all" };
+        clearAll.SetBounds(436, 394, 112, 30);
+        clearAll.Click += (_, _) => { overlay.ClearAtlasTargets(); this.Fill(); };
+
+        this.saveAlerts = AtlasAlertInput.Attach(this, settings, overlay, apply, 180, 336, 368);
 
         this.status.SetBounds(12, 450 - 20, 536, 36);
 
-        this.Controls.AddRange(new Control[] { searchLabel, this.search, clearSearch, this.results, set, clear, this.status });
+        this.Controls.AddRange(new Control[] { searchLabel, this.search, clearSearch, this.results, set, clear, clearAll, this.status });
 
         this.timer.Tick += (_, _) => this.Fill();
         this.timer.Start();
@@ -92,14 +108,18 @@ internal sealed class AtlasPage : UserControl
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { this.timer.Dispose(); }
+        if (disposing)
+        {
+            this.saveAlerts?.Invoke();
+            this.timer.Dispose();
+        }
         base.Dispose(disposing);
     }
 
     private void PickTarget()
     {
         if (this.results.SelectedItem is not Row row) { return; }
-        this.overlay.SetAtlasTarget(row.Cell);
+        this.overlay.AddAtlasTarget(row.Cell);
         this.Fill();
     }
 
@@ -109,17 +129,20 @@ internal sealed class AtlasPage : UserControl
         var all = this.overlay.Atlas.All();
         var tree = this.overlay.AtlasTree;
         var query = this.search.Text.Trim();
-        var target = this.overlay.AtlasTarget;
+        var targets = this.overlay.AtlasTargets.ToHashSet();
 
+        // secilen hedefler aramadan bagimsiz, en ustte
         var rows = all
-            .Where(n => !n.Completed && !n.Failed && (query.Length == 0 || AtlasModel.Matches(n, query)))
-            .Select(n => (n, before: AtlasModel.Route(tree, (n.X, n.Y)).Count - 1))
-            .OrderBy(t => t.before < 0 ? int.MaxValue : t.before)
+            .Where(n => targets.Contains((n.X, n.Y)) ||
+                        (!n.Completed && !n.Failed && (query.Length == 0 || AtlasModel.Matches(n, query))))
+            .Select(n => (n, chosen: targets.Contains((n.X, n.Y)), before: AtlasModel.Route(tree, (n.X, n.Y)).Count - 1))
+            .OrderByDescending(t => t.chosen)
+            .ThenBy(t => t.before < 0 ? int.MaxValue : t.before)
             .ThenBy(t => t.n.Name)
             .Take(300)
             .Select(t => new Row(
                 (t.n.X, t.n.Y),
-                $"{((t.n.X, t.n.Y) == target ? "> " : "")}{t.n.Name}  -  {AtlasLayout.BiomeName(t.n.Biome)}  -  " +
+                $"{(t.chosen ? "> " : "")}{t.n.Name}  -  {AtlasLayout.BiomeName(t.n.Biome)}  -  " +
                 (t.before < 0 ? "no known route" : $"{t.before} maps before")))
             .ToList();
 
@@ -140,6 +163,7 @@ internal sealed class AtlasPage : UserControl
 
         this.status.Text = all.Count == 0
             ? "Open the atlas in game once."
-            : $"{all.Count} maps seen so far (pan the atlas to see more). Completed and failed maps are not listed.";
+            : $"{all.Count} maps seen (pan the atlas to see more). Completed and failed maps are not listed. " +
+              "Double-click a map to add it as a target.";
     }
 }

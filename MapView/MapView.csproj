@@ -31,6 +31,7 @@
     <Compile Include="..\MapScan\FlowField.cs" Link="FlowField.cs" />
     <Compile Include="..\MapScan\TileReader.cs" Link="TileReader.cs" />
     <Compile Include="..\MapScan\TileExits.cs" Link="TileExits.cs" />
+    <Compile Include="..\MapScan\GameLog.cs" Link="GameLog.cs" />
     <Compile Include="..\MapScan\AtlasLayout.cs" Link="AtlasLayout.cs" />
     <Compile Include="..\MapScan\AtlasReader.cs" Link="AtlasReader.cs" />
     <Compile Include="..\MapScan\AtlasModel.cs" Link="AtlasModel.cs" />

@@ -19,9 +19,9 @@
 - 👹 **Monsters by rarity** — 🔴 normal · 🔵 magic · 🟡 rare · 🟤 unique. Each rarity can be switched off or resized.
 - 🚪 **Exit paths** — a coloured route from you to every exit, with its name at the end, as soon as you enter an area — however far away they are. Boss arenas get a route too, labelled "Boss". The exit list comes from the community GameHelper2 Radar plugin and is downloaded at start ([`data/README.md`](data/README.md)).
 - 🗂️ **Paths tab** — search an exit by its name and untick it to remove its route, marker and label.
-- 🧭 **Atlas** — maps on the atlas ringed and named in their biome's colour (colours are yours to pick), search by map or biome name, and a shortest route to any map with the number of maps before it. Open the atlas once in game; it covers the maps you have looked at.
-- 💰 **Loot prices** — valuable items on the ground are shown with their [poe.ninja](https://poe.ninja) price; pick the league, the minimum value and the currency in the **Loot** tab.
-- ✨ **League mechanics** — Breach, Essence, Ritual, Strongbox, Shrine, Expedition and more marked on the radar with their names; choose which ones in the **Mechanics** tab.
+- 🧭 **Atlas** — maps on the atlas ringed and named in their biome's colour (colours are yours to pick), search by map or biome name, and shortest routes to several maps at once, each in its own colour, with the number of maps before it. Type map names in the **Atlas** tab and a popup tells you when one shows up on your atlas and how far away it is. Open the atlas once in game; it covers the maps you have looked at.
+- 💰 **Loot prices** — valuable items on the ground are shown with their [poe.ninja](https://poe.ninja) price; pick the league, the minimum value and the currency in the **Loot** tab. Labels of items lying close together are stacked so every price stays readable.
+- ✨ **League mechanics** — Breach, Essence, Ritual, Strongbox, Shrine, Expedition and more marked on the radar with their names; choose which ones in the **Mechanics** tab. Ritual altars and Incursion sites show up as soon as you enter the map and disappear once done.
 - 🆕 **Path of Exile 2 1.0** — updated for the 1.0 release (tested on the Steam client).
 - ⚡ **Quick** — a new area is picked up in about 0.1–0.2 s.
 - 🔄 **Kept current** — updated quickly, especially at league starts and after game updates; it offers each new version itself when you start it.

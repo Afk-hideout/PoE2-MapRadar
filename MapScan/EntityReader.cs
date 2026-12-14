@@ -51,7 +51,7 @@ internal static class EntityReader
 
         var head = BitConverter.ToUInt64(buf, 0);
         var size = BitConverter.ToInt32(buf, 8);
-        if (!PlayerChain.LooksLikePointer(head) || size < 0 || size > 50000) { return null; }
+        if (!PlayerChain.LooksLikePointer(head) || size < 0 || size > 200000) { return null; }
         return new MapHeader(head, size);
     }
 

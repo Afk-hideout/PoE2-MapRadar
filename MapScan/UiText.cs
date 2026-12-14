@@ -10,7 +10,9 @@ namespace Poe2Map;
 /// </summary>
 internal static class UiText
 {
-    internal const int TextOffset = 0x360;
+    // 1.0'da 0x360'tan 0x358'e kaydi (2026-12-13 canli: butun arayuz taramasinda +0x358 isaretli ham yazi,
+    // "Save <rgb(...)>{...} Points!"; +0x490 ve +0x538 isaretsiz hali; +0x360 artik bos, +0x310 yazi tipi adi "Fontin").
+    internal const int TextOffset = 0x358;
     private const int Read = TextOffset + 0x20;
 
     internal static List<string> Find(IntPtr h, ulong anyElement, Regex pattern, int maxDepth = 8, int maxVisited = 80000)

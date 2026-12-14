@@ -245,10 +245,12 @@ internal static class UiFinder
     internal readonly record struct Projector(
         UiElement Parent, float X, float Y, bool Visible, int ClientW, int ClientH, int Cull)
     {
-        internal (float X, float Y)? Center(IntPtr handle, ulong address)
-        {
-            if (Reread(handle, address) is not { } child) { return null; }
+        internal (float X, float Y)? Center(IntPtr handle, ulong address) =>
+            Reread(handle, address) is { } child ? this.Center(child) : null;
 
+        /// <summary>Onceden okunmus cocuk ogeyle: ayni hesap, okuma yok.</summary>
+        internal (float X, float Y)? Center(UiElement child)
+        {
             var x = this.X;
             var y = this.Y;
             if (child.ShouldModifyPos) { x += this.Parent.ModX; y += this.Parent.ModY; }

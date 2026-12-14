@@ -26,6 +26,13 @@ internal static class LootPrices
 
     private static Dictionary<string, double> uniquePrices = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    ///     "resim dosyasi|taban" -> (poe.ninja adi, Divine). Yerdeki unique'in adi bellekte yok, sadece resim yolu var;
+    ///     resim adi cogu zaman gercek ad degil (13.12.2026: 544 unique'in 233'unde tutmadi - Kalandra's Touch =
+    ///     MirrorRing, Xoph's Blood = XophsBlood). poe.ninja her satirda ayni resmin adresini veriyor (icon).
+    /// </summary>
+    private static Dictionary<string, (string Name, double Divine)> uniquesByArt = new(StringComparer.OrdinalIgnoreCase);
+
     private static readonly HttpClient Http = CreateClient();
     private static readonly object Gate = new();
     private static Dictionary<string, double> prices = new(StringComparer.OrdinalIgnoreCase);
@@ -101,6 +108,34 @@ internal static class LootPrices
         }
 
         return lowest;
+    }
+
+    /// <summary>
+    ///     Unique'in gercek adi ve fiyati, yerdeki esyanin resim dosyasindan ("MirrorRing"): tabani tam eslesen,
+    ///     yoksa o resmin en dusuk fiyatli kaydi. poe.ninja'da yoksa null.
+    /// </summary>
+    internal static (string Name, double Divine)? UniqueByArt(string art, string baseType)
+    {
+        var map = uniquesByArt;
+        if (map.TryGetValue($"{art}|{baseType}", out var exact)) { return exact; }
+
+        var prefix = art + "|";
+        (string Name, double Divine)? lowest = null;
+        foreach (var (key, value) in map)
+        {
+            if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && (lowest is null || value.Divine < lowest.Value.Divine)) { lowest = value; }
+        }
+
+        return lowest;
+    }
+
+    /// <summary>".../Uniques/MirrorRing.png" ya da ".../Uniques/MirrorRing.dds" -> "MirrorRing" (adres kodlamasi cozulur).</summary>
+    internal static string ArtFile(string path)
+    {
+        var file = path[(path.LastIndexOfAny(['/', '\\']) + 1)..];
+        var dot = file.LastIndexOf('.');
+        if (dot > 0) { file = file[..dot]; }
+        return Uri.UnescapeDataString(file);
     }
 
     /// <summary>Fiyat listesindeki unique adlari (izleme kutusunun otomatik tamamlamasi icin).</summary>
@@ -181,6 +216,7 @@ internal static class LootPrices
         }
 
         var freshUniques = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        var freshByArt = new Dictionary<string, (string Name, double Divine)>(StringComparer.OrdinalIgnoreCase);
         foreach (var type in UniqueTypes)
         {
             try
@@ -193,6 +229,16 @@ internal static class LootPrices
                         line.TryGetProperty("primaryValue", out var value) && n.GetString() is { Length: > 0 } uniqueName)
                     {
                         freshUniques[$"{uniqueName}|{b.GetString()}"] = value.GetDouble();
+
+                        // Ayni resim ve tabanda birden cok satir (varyant) varsa en dusuk fiyat kalir.
+                        if (line.TryGetProperty("icon", out var icon) && Uri.TryCreate(icon.GetString(), UriKind.Absolute, out var iconUri))
+                        {
+                            var key = $"{ArtFile(iconUri.AbsolutePath)}|{b.GetString()}";
+                            if (!freshByArt.TryGetValue(key, out var old) || value.GetDouble() < old.Divine)
+                            {
+                                freshByArt[key] = (uniqueName, value.GetDouble());
+                            }
+                        }
                     }
                 }
             }
@@ -218,11 +264,12 @@ internal static class LootPrices
         {
             prices = fresh;
             if (freshUniques.Count > 0) { uniquePrices = freshUniques; }
+            if (freshByArt.Count > 0) { uniquesByArt = freshByArt; }
             exaltedPerDivine = exalted;
             chaosPerDivine = chaos;
         }
 
         Status = $"{fresh.Count} prices + {freshUniques.Count} uniques for \"{name}\", updated {DateTime.Now:HH:mm}";
-        CrashLog.Write($"loot fiyatlari: {Status}  1 divine = {chaos:0.##} chaos = {exalted:0.##} exalted", null);
+        CrashLog.Write($"loot fiyatlari: {Status}  1 divine = {chaos:0.##} chaos = {exalted:0.##} exalted, resimle eslesen unique {freshByArt.Count}", null);
     }
 }

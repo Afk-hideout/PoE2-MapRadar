@@ -219,6 +219,7 @@ internal sealed partial class OverlayForm : Form
         this.TransparencyKey = Color.Black;
         this.StartPosition = FormStartPosition.Manual;
         this.DoubleBuffered = true;
+        foreach (var screen in Screen.AllScreens) { FitPaintBuffer(screen.Bounds.Size); }
 
         // Kare temposu OverlayForm.Frame.cs'de: ekran birlestirmesine bagli bir is parcacigi,
         // zamanlayici yalnizca bekci (eski 16 ms'lik zamanlayici gercekte 31 ms'de bir calisiyordu).
@@ -759,6 +760,14 @@ internal sealed partial class OverlayForm : Form
                 drew = this.PaintOverlay(e);
             }
 
+            // Ritual odul penceresi acikken Tab haritasi genelde kapali; fiyatlar haritadan bagimsiz ciziliyor.
+            var tf = PaintProfile.Now;
+            if (this.PaintFavours(e))
+            {
+                this.Profile.Add(PaintProfile.Loot, tf);
+                drew = true;
+            }
+
             drew |= this.PaintNotice(e);
             this.lastFrameEmpty = !drew;
         }
@@ -865,7 +874,6 @@ internal sealed partial class OverlayForm : Form
 
         t = PaintProfile.Now;
         this.PaintLoot(e, m);
-        this.PaintFavours(e);
         this.Profile.Add(PaintProfile.Loot, t);
 
             if (this.calibrating)
