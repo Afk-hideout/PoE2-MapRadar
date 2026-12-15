@@ -45,7 +45,7 @@ internal sealed partial class OverlayForm
         foreach (var n in built)
         {
             if (n.Completed || n.Failed) { continue; }
-            if (!names.Any(x => n.Name.Contains(x, StringComparison.OrdinalIgnoreCase))) { continue; }
+            if (!AlertMatch(n.Name, names)) { continue; }
 
             var key = $"{n.X},{n.Y},{n.Id}";
             if (!this.alerted.Add(key)) { continue; }
@@ -67,6 +67,17 @@ internal sealed partial class OverlayForm
         CrashLog.Write("atlas uyarisi: " + string.Join("; ", lines), null);
         try { this.BeginInvoke(new Action(() => this.ShowAtlasAlert(lines))); }
         catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException) { }
+    }
+
+    /// <summary>Harita adi uyari adlarindan birini iceriyor mu (atlas cizimi her karede cagiriyor: LINQ yok).</summary>
+    private static bool AlertMatch(string name, string[] names)
+    {
+        foreach (var x in names)
+        {
+            if (name.Contains(x, StringComparison.OrdinalIgnoreCase)) { return true; }
+        }
+
+        return false;
     }
 
     private void ShowAtlasAlert(List<string> lines)

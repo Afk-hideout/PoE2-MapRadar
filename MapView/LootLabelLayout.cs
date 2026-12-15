@@ -71,8 +71,11 @@ internal static class LootLabelLayout
         return Math.Abs(y - p.Y) > Lift + 5 || x != p.X ? new PointF(x, y) : null;
     }
 
-    /// <summary>Kutu, hicbir dolu yere degmeyene kadar yukari (ya da asagi) kayar; her adimda degdigi kutunun otesine.</summary>
-    private static RectangleF Slide(RectangleF r, List<RectangleF> taken, bool up)
+    /// <summary>
+    ///     Kutu, hicbir dolu yere degmeyene kadar yukari (ya da asagi) kayar; her adimda degdigi kutunun otesine.
+    ///     Atlas oklarinin etiketleri de kullaniyor (OverlayForm.AtlasPointers.cs).
+    /// </summary>
+    internal static RectangleF Slide(RectangleF r, List<RectangleF> taken, bool up)
     {
         for (var guard = 0; guard <= taken.Count; guard++)
         {

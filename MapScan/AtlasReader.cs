@@ -24,6 +24,11 @@ internal static class AtlasReader
     private const int MaxChildren = 10000;
     private const int MaxVisited = 60000;
 
+    /// <summary>Baglanti vektorunun panelde bulundugu yer: AtlasLayout.Edges, yama kaydirdiysa FindPanel'in buldugu.</summary>
+    private static int edgesAt = AtlasLayout.Edges;
+
+    internal static int EdgesOffset => Volatile.Read(ref edgesAt);
+
     internal static ulong FindPanel(IntPtr handle, ulong anyElement)
     {
         // koke cik
@@ -42,39 +47,67 @@ internal static class AtlasReader
         ulong best = 0;
         var bestCount = 0;
         var names = new Dictionary<ulong, (string Id, string Name)?>();
+        var crowded = new List<ulong>();
+        var at = EdgesOffset;
 
         while (queue.Count > 0 && seen.Count < MaxVisited)
         {
             var (address, depth) = queue.Dequeue();
-            if (EdgeCount(handle, address) > 0)
-            {
-                var joined = JoinedEdges(handle, address, names);
-                // ekranda gorunen panel, gizli kalmis eskisinden once gelir
-                if (joined > 0 && UiFinder.ChildProjector(handle, address, 1920, 1080) is { Visible: true })
-                {
-                    joined += 1_000_000;
-                }
+            if (EdgeCount(handle, address, at) > 0) { Consider(address, at); }
 
-                if (joined > bestCount) { best = address; bestCount = joined; }
-            }
-
+            var children = Children(handle, address);
+            if (children.Count >= 100) { crowded.Add(address); }
             if (depth >= 6) { continue; }
-            foreach (var child in Children(handle, address))
+            foreach (var child in children)
             {
                 if (seen.Add(child)) { queue.Enqueue((child, depth + 1)); }
             }
         }
 
+        // Yama baglanti vektorunu kaydirdiysa (15.12.2026: 0x5E8 -> 0x5F0) kalabalik ogelerde komsu yerler deneniyor.
+        if (best == 0)
+        {
+            foreach (var candidate in AtlasLayout.EdgeCandidates)
+            {
+                if (candidate == at) { continue; }
+                foreach (var address in crowded)
+                {
+                    if (EdgeCount(handle, address, candidate) > 0 && Consider(address, candidate))
+                    {
+                        Volatile.Write(ref edgesAt, candidate);
+                    }
+                }
+
+                if (best != 0) { break; }
+            }
+        }
+
         return best;
+
+        bool Consider(ulong address, int offset)
+        {
+            var joined = JoinedEdges(handle, address, names, offset);
+            // ekranda gorunen panel, gizli kalmis eskisinden once gelir
+            if (joined > 0 && UiFinder.ChildProjector(handle, address, 1920, 1080) is { Visible: true })
+            {
+                joined += 1_000_000;
+            }
+
+            if (joined <= bestCount) { return false; }
+            best = address;
+            bestCount = joined;
+            return true;
+        }
     }
 
     /// <summary>
     ///     Atlas panelinin tanimi: baglantilarinin uclari KENDI harita cocuklarinin hucrelerine
     ///     denk geliyor. Iki ucu da oyle olan baglanti sayisi; onda dokuzdan azsa 0.
     /// </summary>
-    private static int JoinedEdges(IntPtr handle, ulong panel, Dictionary<ulong, (string Id, string Name)?> names)
+    private static int JoinedEdges(
+        IntPtr handle, ulong panel, Dictionary<ulong, (string Id, string Name)?> names, int offset)
     {
-        var edges = ReadEdges(handle, panel);
+        var edges = ReadEdges(handle, panel, offset);
         if (edges.Count < 20) { return 0; }
 
         var cells = ReadNodes(handle, panel, names).Select(n => (n.X, n.Y)).ToHashSet();
@@ -83,9 +116,11 @@ internal static class AtlasReader
     }
 
     /// <summary>Paneldeki baglanti sayisi; vektor baglanti vektorune benzemiyorsa 0.</summary>
-    internal static int EdgeCount(IntPtr handle, ulong panel)
+    internal static int EdgeCount(IntPtr handle, ulong panel) => EdgeCount(handle, panel, EdgesOffset);
+
+    private static int EdgeCount(IntPtr handle, ulong panel, int offset)
     {
-        if (!TryVector(handle, panel + AtlasLayout.Edges, out var first, out var bytes)) { return 0; }
+        if (!TryVector(handle, panel + (ulong)offset, out var first, out var bytes)) { return 0; }
         if (bytes % AtlasLayout.EdgeStride != 0) { return 0; }
 
         var count = bytes / AtlasLayout.EdgeStride;
@@ -109,11 +144,13 @@ internal static class AtlasReader
         return count;
     }
 
-    internal static List<Edge> ReadEdges(IntPtr handle, ulong panel)
+    internal static List<Edge> ReadEdges(IntPtr handle, ulong panel) => ReadEdges(handle, panel, EdgesOffset);
+
+    private static List<Edge> ReadEdges(IntPtr handle, ulong panel, int offset)
     {
         var edges = new List<Edge>();
-        var count = EdgeCount(handle, panel);
-        if (count == 0 || !TryVector(handle, panel + AtlasLayout.Edges, out var first, out _)) { return edges; }
+        var count = EdgeCount(handle, panel, offset);
+        if (count == 0 || !TryVector(handle, panel + (ulong)offset, out var first, out _)) { return edges; }
 
         var data = Read(handle, first, count * AtlasLayout.EdgeStride);
         if (data is null) { return edges; }

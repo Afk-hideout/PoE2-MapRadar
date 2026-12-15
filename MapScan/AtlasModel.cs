@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Poe2Map;
 
 /// <summary>
@@ -11,6 +13,13 @@ internal sealed class AtlasModel
     private readonly Dictionary<(int, int), AtlasReader.Node> nodes = new();
     private readonly Dictionary<(int, int), HashSet<(int, int)>> links = new();
 
+    /// <summary>
+    ///     Haritanin atlas duzlemindeki yeri (radarin kendi sabit cercevesinde). Oyun 15.12.2026'dan beri yalnizca
+    ///     bakilan cevreyi yukluyor; bir kez yuklenip konumu gorulen harita uzaga dusunce de buradan bulunuyor
+    ///     (OverlayForm.AtlasWorld.cs).
+    /// </summary>
+    private readonly Dictionary<(int, int), (float X, float Y)> world = new();
+
     internal int Count { get { lock (this.gate) { return this.nodes.Count; } } }
 
     private bool dirty;
@@ -18,20 +27,27 @@ internal sealed class AtlasModel
 
     /// <summary>
     ///     Gorulen atlas diske de yaziliyor; yoksa radar her yeniden acildiginda arama sadece o an
-    ///     bakilan cevreyi buluyordu. Satirlar: N x y biome durum kimlik ad / E x1 y1 x2 y2 (sekmeli).
+    ///     bakilan cevreyi buluyordu. Satirlar: N x y biome durum kimlik ad [dunyaX dunyaY] / E x1 y1 x2 y2 (sekmeli).
     /// </summary>
     internal void Load(string path)
     {
         if (!File.Exists(path)) { return; }
         var seen = new List<AtlasReader.Node>();
         var edges = new List<AtlasReader.Edge>();
+        var placed = new List<((int, int) Cell, float X, float Y)>();
         foreach (var line in File.ReadAllLines(path))
         {
             var p = line.Split('\t');
-            if (p.Length == 7 && p[0] == "N" && int.TryParse(p[1], out var x) && int.TryParse(p[2], out var y) &&
+            if (p.Length is 7 or 9 && p[0] == "N" && int.TryParse(p[1], out var x) && int.TryParse(p[2], out var y) &&
                 byte.TryParse(p[3], out var biome) && byte.TryParse(p[4], out var status))
             {
                 seen.Add(new AtlasReader.Node(0, x, y, p[5], p[6], biome, status));
+                if (p.Length == 9 &&
+                    float.TryParse(p[7], NumberStyles.Float, CultureInfo.InvariantCulture, out var wx) &&
+                    float.TryParse(p[8], NumberStyles.Float, CultureInfo.InvariantCulture, out var wy))
+                {
+                    placed.Add(((x, y), wx, wy));
+                }
             }
             else if (p.Length == 5 && p[0] == "E" && int.TryParse(p[1], out var x1) && int.TryParse(p[2], out var y1) &&
                      int.TryParse(p[3], out var x2) && int.TryParse(p[4], out var y2))
@@ -41,6 +57,11 @@ internal sealed class AtlasModel
         }
 
         this.Merge(seen, edges);
+        lock (this.gate)
+        {
+            foreach (var (cell, wx, wy) in placed) { this.world[cell] = (wx, wy); }
+        }
+
         this.dirty = false;
     }
 
@@ -54,7 +75,7 @@ internal sealed class AtlasModel
             this.dirty = false;
             this.nextSave = DateTime.UtcNow.AddSeconds(10);
             lines = this.nodes.Values
-                .Select(n => $"N\t{n.X}\t{n.Y}\t{n.Biome}\t{n.Status}\t{n.Id}\t{n.Name}")
+                .Select(n => $"N\t{n.X}\t{n.Y}\t{n.Biome}\t{n.Status}\t{n.Id}\t{n.Name}" + this.WorldColumns((n.X, n.Y)))
                 .Concat(this.links.SelectMany(l => l.Value.Select(to => $"E\t{l.Key.Item1}\t{l.Key.Item2}\t{to.Item1}\t{to.Item2}")))
                 .ToList();
         }
@@ -81,6 +102,7 @@ internal sealed class AtlasModel
             {
                 this.nodes.Clear();
                 this.links.Clear();
+                this.world.Clear();
             }
 
             foreach (var n in seen)
@@ -96,6 +118,42 @@ internal sealed class AtlasModel
                 this.Link((e.X2, e.Y2), (e.X1, e.Y1));
             }
         }
+    }
+
+    private string WorldColumns((int, int) cell) =>
+        this.world.TryGetValue(cell, out var w)
+            ? string.Create(CultureInfo.InvariantCulture, $"\t{w.X:0.#}\t{w.Y:0.#}")
+            : "";
+
+    internal int WorldCount { get { lock (this.gate) { return this.world.Count; } } }
+
+    internal bool TryWorld((int, int) cell, out (float X, float Y) at)
+    {
+        lock (this.gate) { return this.world.TryGetValue(cell, out at); }
+    }
+
+    /// <summary>Yalnizca yeri henuz bilinmeyen haritalari ekler (ilk olcum kalir).</summary>
+    internal int AddWorld(List<((int, int) Cell, float X, float Y)> placed)
+    {
+        var added = 0;
+        lock (this.gate)
+        {
+            foreach (var (cell, x, y) in placed)
+            {
+                if (!this.nodes.ContainsKey(cell) || !this.world.TryAdd(cell, (x, y))) { continue; }
+                added++;
+            }
+
+            if (added > 0) { this.dirty = true; }
+        }
+
+        return added;
+    }
+
+    /// <summary>Yeri bilinen haritalarin kopyasi (izgara -> duzlem yedek tahmini icin).</summary>
+    internal List<((int, int) Cell, float X, float Y)> WorldList()
+    {
+        lock (this.gate) { return this.world.Select(w => (w.Key, w.Value.X, w.Value.Y)).ToList(); }
     }
 
     private void Link((int, int) from, (int, int) to)

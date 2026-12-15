@@ -1,5 +1,3 @@
-using System.Drawing.Drawing2D;
-
 namespace Poe2Map;
 
 /// <summary>
@@ -122,7 +120,7 @@ internal sealed partial class OverlayForm
 
     private void PaintAtlasRoutes(
         Graphics g, Size size, (int, int)[] targets, List<List<(int, int)>> routes,
-        Dictionary<(int, int), PointF> places, float radius)
+        Dictionary<(int, int), PointF> places, float radius, List<AtlasPointer> pointers, List<RectangleF> taken)
     {
         using var shadow = new Pen(Color.FromArgb(20, 20, 20), 8f);
         for (var t = 0; t < targets.Length; t++)
@@ -151,13 +149,14 @@ internal sealed partial class OverlayForm
 
         for (var t = 0; t < targets.Length; t++)
         {
-            this.PaintAtlasGoal(g, size, targets[t], routes[t], places, radius, RouteColor(t), 60 + (t * 20));
+            this.PaintAtlasGoal(g, size, targets[t], routes[t], places, radius, RouteColor(t), 60 + (t * 20), pointers, taken);
         }
     }
 
     private void PaintAtlasGoal(
         Graphics g, Size size, (int, int) goal, List<(int, int)> route,
-        Dictionary<(int, int), PointF> places, float radius, Color color, float infoTop)
+        Dictionary<(int, int), PointF> places, float radius, Color color, float infoTop,
+        List<AtlasPointer> pointers, List<RectangleF> taken)
     {
         var name = this.Atlas.NameOf(goal) ?? "target";
         var info = route.Count == 0
@@ -165,7 +164,7 @@ internal sealed partial class OverlayForm
             : $"{name}: {route.Count - 1} maps before it, {route.Count} including it";
         var hidden = route.Count(cell => !places.ContainsKey(cell));
         if (hidden > 0) { info += $"  ({hidden} not on screen yet)"; }
-        DrawAtlasText(g, info, color, size.Width / 2f, infoTop);
+        taken.Add(DrawAtlasText(g, info, color, size.Width / 2f, infoTop));
 
         if (!places.TryGetValue(goal, out var at)) { return; }
 
@@ -178,15 +177,7 @@ internal sealed partial class OverlayForm
             return;
         }
 
-        // ekran disindaki hedef: kenarda yonunu gosteren ok
-        var center = new PointF(size.Width / 2f, size.Height / 2f);
-        var dx = at.X - center.X;
-        var dy = at.Y - center.Y;
-        var scale = Math.Min((center.X - 80) / Math.Max(1f, Math.Abs(dx)), (center.Y - 80) / Math.Max(1f, Math.Abs(dy)));
-        var tip = new PointF(center.X + (dx * scale), center.Y + (dy * scale));
-        using var arrow = new Pen(color, 6f) { CustomEndCap = new AdjustableArrowCap(4, 4) };
-        var length = Math.Max(1f, MathF.Sqrt((dx * dx) + (dy * dy)));
-        g.DrawLine(arrow, tip.X - (dx / length * 50), tip.Y - (dy / length * 50), tip.X, tip.Y);
-        DrawAtlasText(g, name, color, tip.X, tip.Y + 8);
+        // ekran disindaki hedef: kenarda yonunu gosteren ok (OverlayForm.AtlasPointers.cs)
+        pointers.Add(new AtlasPointer(at, name, color, PointerDistance(size, at)));
     }
 }

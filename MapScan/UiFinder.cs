@@ -184,6 +184,20 @@ internal static class UiFinder
         return (x, y);
     }
 
+    /// <summary>Ogenin ekrandaki dikdortgeni: sol ust kose (ElementPosition) ve olceklenmis boyut, piksel.</summary>
+    internal static (float X, float Y, float Width, float Height)? ElementRect(
+        IntPtr handle, ulong address, int clientW, int clientH, int cull = 0)
+    {
+        if (clientW <= 0 || clientH <= 0) { return null; }
+
+        var chain = Chain(handle, address);
+        if (chain.Count == 0) { return null; }
+
+        var (ux, uy) = UnScaledPosition(chain, clientW, clientH, cull);
+        var (w, h) = ScaleValue(chain[0].ScaleIndex, chain[0].LocalScale, clientW, clientH, cull);
+        return ((ux * w) + cull, uy * h, chain[0].SizeX * w, chain[0].SizeY * h);
+    }
+
     /// <summary>
     ///     Ogenin ekrandaki SOL UST kosesi. Oyunun kendi hesabinin birebir kopyasi.
     /// </summary>

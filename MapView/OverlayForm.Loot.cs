@@ -41,7 +41,7 @@ internal sealed partial class OverlayForm
         lock (this.lootCache) { this.lootCache.Clear(); }
         this.loots = Array.Empty<(ulong, string, bool, bool)>();
         this.lootRoutes = new();
-        this.lootTimer ??= new System.Threading.Timer(_ => { this.RefreshFavours(); this.RefreshLoot(); }, null, 0, 500);
+        this.lootTimer ??= new System.Threading.Timer(_ => { this.RefreshFavours(); this.RefreshRuneshape(); this.RefreshLoot(); }, null, 0, 500);
     }
 
     private void RefreshLoot()

@@ -176,6 +176,9 @@ internal sealed partial class OverlayForm
                             else { unnamedAltars.Add(render); }
                         }
 
+                        // Expedition tasi: soket sayisi, "Expedition 4" (OverlayForm.Runeshape.cs)
+                        if (name == ActiveStoneIcon && StoneSockets(h, info) is { } sockets) { label = $"Expedition {sockets}"; }
+
                         found[render] = (name, label);
                         drawnEntities.Add(entity);
                     }
@@ -243,11 +246,13 @@ internal sealed partial class OverlayForm
         var valid = new bool[count];
         var ids = new string[count];
         var labels = new string[count];
+        var extras = new string[]?[count];
         var buffer = new byte[8];
         for (var i = 0; i < list.Length; i++)
         {
             ids[i] = list[i].Id;
             labels[i] = list[i].Label;
+            if (list[i].Id == ActiveStoneIcon) { extras[i] = this.StoneLines(list[i].Render); }
             if (!EntityReader.Read(h, list[i].Render + EntityReader.RenderPosition, buffer)) { continue; }
             var x = BitConverter.ToSingle(buffer, 0);
             var y = BitConverter.ToSingle(buffer, 4);
@@ -292,6 +297,23 @@ internal sealed partial class OverlayForm
             using var back = new SolidBrush(Color.FromArgb(20, 20, 20));
             g.FillRectangle(back, p.X - (size.Width / 2f), p.Y - r - size.Height - 1, size.Width, size.Height);
             g.DrawString(text, MechanicFont, fill, p.X - (size.Width / 2f), p.Y - r - size.Height - 1);
+
+            // Expedition tasi: acildiginda sunulan secenekler fiyatlariyla, en degerlisi ustte altin renkli,
+            // "Expedition" yazisinin ustunde (OverlayForm.Runeshape.cs)
+            if (extras[i] is { Length: > 0 } extra)
+            {
+                var lineHeight = size.Height;
+                var top = p.Y - r - size.Height - 2 - (extra.Length * lineHeight);
+                using var gold = new SolidBrush(Color.FromArgb(255, 215, 0));
+                using var other = new SolidBrush(Color.FromArgb(230, 230, 230));
+                for (var k = 0; k < extra.Length; k++)
+                {
+                    var lineSize = g.MeasureString(extra[k], MechanicFont);
+                    var y = top + (k * lineHeight);
+                    g.FillRectangle(back, p.X - (lineSize.Width / 2f), y, lineSize.Width, lineHeight);
+                    g.DrawString(extra[k], MechanicFont, k == 0 ? gold : other, p.X - (lineSize.Width / 2f), y);
+                }
+            }
         }
 
         g.SmoothingMode = saved;

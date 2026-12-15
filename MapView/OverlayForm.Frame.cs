@@ -115,12 +115,12 @@ internal sealed partial class OverlayForm
     /// <summary>Bu kare bos mu olacak: hizalama yok, yazi yok, harita cizilmiyor, atlas gorunmuyor.</summary>
     private bool LooksEmpty()
     {
-        if (this.calibrating || this.NoticeShowing || this.favours.Length > 0) { return false; }
+        if (this.calibrating || this.NoticeShowing || this.favours.Length > 0 || this.runeshapeRows.Length > 0) { return false; }
         if (this.terrain is not null && this.Player is not null && !(this.HideWhenMapClosed && !this.mapOpen)) { return false; }
 
         // Atlas yalnizca paneli biliniyorsa ve gorunurse cizilir; gorunurluk ucuz bir zincir okumasi.
         // Oyunun gunlugu atlas kapali diyorsa o okuma da yok.
-        if (GameLog.AtlasOpen == false) { return true; }
+        if (GameLog.AtlasOpen == false || this.atlasHidden) { return true; }
         var h = this.handle;
         var panel = this.atlasPanel;
         if (h == IntPtr.Zero || panel == 0 || this.atlasBuilt.Count == 0) { return true; }

@@ -485,7 +485,12 @@ internal sealed partial class OverlayForm : Form
                    Down(0x10) == this.FlipKey.HasFlag(Keys.Shift) &&
                    Down(VkMenu) == this.FlipKey.HasFlag(Keys.Alt);
 
-        if (flip && !this.flipWasDown) { this.radarOn = !this.radarOn; }
+        // Atlas acikken ayni kisayol atlas cizimini gizler / gosterir (bir oyuncunun istegi, 16.12.2026).
+        if (flip && !this.flipWasDown)
+        {
+            if (GameLog.AtlasOpen == true) { this.atlasHidden = !this.atlasHidden; }
+            else { this.radarOn = !this.radarOn; }
+        }
 
         this.flipWasDown = flip;
     }
@@ -765,6 +770,14 @@ internal sealed partial class OverlayForm : Form
             if (this.PaintFavours(e))
             {
                 this.Profile.Add(PaintProfile.Loot, tf);
+                drew = true;
+            }
+
+            // Expedition tasi acikken sunulan birlesimlerin fiyati (OverlayForm.Runeshape.cs).
+            var tr = PaintProfile.Now;
+            if (this.PaintRuneshape(e))
+            {
+                this.Profile.Add(PaintProfile.Loot, tr);
                 drew = true;
             }
 

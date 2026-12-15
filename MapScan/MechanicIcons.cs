@@ -41,7 +41,8 @@ internal static class MechanicIcons
     }
 
     /// <summary>Kullanilmis / bitmis halin adinda gecen kelimeler: bu simgeler haritadan siliniyor.</summary>
-    private static readonly string[] UsedWords = { "Inactive", "Deactive", "NotActive", "Used", "Complete", "Opened", "Open", "Done", "Finished", "Depleted", "Collected", "Taken", "Dead" };
+    // "Deactiv": Expedition 1.0 tasi bitince Expedition2RemnantActive -> Expedition2RemnantDeactivated (16.12.2026).
+    private static readonly string[] UsedWords = { "Inactive", "Deactiv", "NotActive", "Used", "Complete", "Opened", "Open", "Done", "Finished", "Depleted", "Collected", "Taken", "Dead" };
 
     /// <summary>Simge adi kullanilmis / bitmis bir hali gosteriyor mu (ornegin "ShrineInactive").</summary>
     internal static bool LooksUsed(string id) => UsedWords.Any(w => id.Contains(w, StringComparison.OrdinalIgnoreCase));
