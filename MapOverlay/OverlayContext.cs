@@ -124,6 +124,7 @@ internal sealed partial class OverlayContext : ApplicationContext
     private void ApplySettings()
     {
         this.overlay.SetStyle(true, this.settings.LineColor, this.settings.Thickness);
+        this.overlay.SetTransparency(this.settings.Transparency);
         this.overlay.SetMonsterStyle(this.settings.MonsterVisible, this.settings.MonsterSize);
         this.overlay.SetHiddenPaths(this.settings.HiddenPaths);
         this.overlay.FlipKey = this.settings.FlipKey;

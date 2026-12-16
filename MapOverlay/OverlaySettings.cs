@@ -16,6 +16,8 @@ internal sealed partial class OverlaySettings
 
     internal int Thickness { get; set; } = 2;
 
+    internal int Transparency { get; set; }
+
     /// <summary>"guncelleme = acik / kapali": acilista GitHub'da yeni surum var mi diye bakilsin mi (OverlayContext.Update.cs).</summary>
     internal bool CheckUpdates { get; set; } = true;
 
@@ -59,6 +61,9 @@ internal sealed partial class OverlaySettings
                         break;
                     case "kalinlik" when int.TryParse(value, out var t):
                         settings.Thickness = Math.Clamp(t, 1, OverlayForm.MaxThickness);
+                        break;
+                    case "saydamlik" when int.TryParse(value, out var transparency):
+                        settings.Transparency = Math.Clamp(transparency, 0, 100);
                         break;
                     default:
                         ReadMonsterLine(settings, key, value);
@@ -114,6 +119,7 @@ internal sealed partial class OverlaySettings
                 "# PoE2 Harita ayari",
                 $"renk     = #{this.LineColor.R:X2}{this.LineColor.G:X2}{this.LineColor.B:X2}",
                 $"kalinlik = {this.Thickness}",
+                $"saydamlik = {this.Transparency}",
                 $"guncelleme = {(this.CheckUpdates ? "acik" : "kapali")}",
                 "",
                 "# Canavar simgeleri: acik/kapali ve cap (piksel)",
