@@ -1,0 +1,85 @@
+name: Build and publish release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build
+        required: true
+        default: v1.0.7
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.event.release.tag_name }}
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Verify release version
+        shell: pwsh
+        run: |
+          $project = [xml](Get-Content MapOverlay/MapOverlay.csproj)
+          $version = $project.Project.PropertyGroup.Version
+          $tagVersion = $env:RELEASE_TAG.TrimStart('v')
+          if ($version -ne $tagVersion) {
+            throw "Project version $version does not match release tag $env:RELEASE_TAG"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+        id: version
+
+      - name: Publish Windows x64 executable
+        run: >
+          dotnet publish MapOverlay/MapOverlay.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:DebugType=None
+          -p:DebugSymbols=false
+          -o publish
+
+      - name: Package executable
+        shell: pwsh
+        run: |
+          $zip = "PoE2-MapRadar-$env:RELEASE_TAG-win-x64.zip"
+          Compress-Archive -Path publish/BunuYazanTosun.exe -DestinationPath $zip -Force
+          $sha256 = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "zip=$zip" >> $env:GITHUB_OUTPUT
+          "sha256=$sha256" >> $env:GITHUB_OUTPUT
+        id: package
+
+      - name: Attach ZIP to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: ${{ env.RELEASE_TAG }}
+          body: |
+            ## Changes
+
+            - **Map transparency** — adjust the overlay transparency from 0% to 100% in Radar settings. The change applies immediately and is saved between runs.
+
+            ## Download
+
+            `${{ steps.package.outputs.zip }}` — unzip and run `BunuYazanTosun.exe`. No .NET install needed.
+
+            SHA-256: `${{ steps.package.outputs.sha256 }}`
+          files: ${{ steps.package.outputs.zip }}
+          fail_on_unmatched_files: true
+          overwrite_files: true
+          make_latest: true

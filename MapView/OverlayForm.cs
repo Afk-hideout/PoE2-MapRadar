@@ -576,6 +576,11 @@ internal sealed partial class OverlayForm : Form
         this.RebuildMap();
     }
 
+    internal void SetTransparency(int transparency)
+    {
+        this.Opacity = (100 - Math.Clamp(transparency, 0, 100)) / 100d;
+    }
+
     internal const int MaxThickness = 8;
 
     private bool outlineOnly = true;

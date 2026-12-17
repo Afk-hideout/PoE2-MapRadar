@@ -11,6 +11,7 @@ internal sealed class SettingsForm : Form
     private readonly Action apply;
     private readonly Button colorButton = new();
     private readonly NumericUpDown thicknessBox = new();
+    private readonly NumericUpDown transparencyBox = new();
     private readonly TabControl tabs = new();
 
     internal void ShowAtlas() => this.tabs.SelectedIndex = 1;
@@ -49,7 +50,23 @@ internal sealed class SettingsForm : Form
             this.apply();
         };
 
-        var monsters = new MonsterPanel(settings, apply) { Location = new Point(12, 92) };
+        var transparencyLabel = new Label { Text = "Map transparency", AutoSize = true };
+        transparencyLabel.SetBounds(16, 100, 110, 20);
+
+        this.transparencyBox.SetBounds(130, 96, 80, 24);
+        this.transparencyBox.Minimum = 0;
+        this.transparencyBox.Maximum = 100;
+        this.transparencyBox.Value = Math.Clamp(settings.Transparency, 0, 100);
+        this.transparencyBox.ValueChanged += (_, _) =>
+        {
+            this.settings.Transparency = (int)this.transparencyBox.Value;
+            this.apply();
+        };
+
+        var percentLabel = new Label { Text = "%", AutoSize = true };
+        percentLabel.SetBounds(this.transparencyBox.Right + 4, 100, 20, 20);
+
+        var monsters = new MonsterPanel(settings, apply) { Location = new Point(12, 132) };
         var radar = new RadarSyncPanel(() => overlay.RadarOn, overlay.FlipRadar) { Location = new Point(12, monsters.Bottom + 10) };
         var updates = new CheckBox { AutoSize = true, Location = new Point(16, radar.Bottom + 10), Text = "Check for updates at start", Checked = settings.CheckUpdates };
         updates.CheckedChanged += (_, _) => this.settings.CheckUpdates = updates.Checked;
@@ -68,7 +85,8 @@ internal sealed class SettingsForm : Form
         var radarPage = new TabPage("Radar") { UseVisualStyleBackColor = true };
         radarPage.Controls.AddRange(new Control[]
         {
-            colorLabel, this.colorButton, thicknessLabel, this.thicknessBox, monsters, radar, updates, flipLabel, flipKey, flipHint,
+            colorLabel, this.colorButton, thicknessLabel, this.thicknessBox, transparencyLabel, this.transparencyBox,
+            percentLabel, monsters, radar, updates, flipLabel, flipKey, flipHint,
         });
 
         var atlas = new AtlasPage(settings, overlay, apply) { Location = new Point(0, 0) };
