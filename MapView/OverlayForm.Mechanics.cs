@@ -58,6 +58,7 @@ internal sealed partial class OverlayForm
         this.previousEntities = new();
         this.nextSleepingWalk = DateTime.MinValue;
         this.ResetIncursionSites();
+        this.ResetSupplySites();
 
         this.mechanicTimer ??= new System.Threading.Timer(_ => this.RefreshMechanics(), null, 0, 500);
     }
@@ -83,6 +84,8 @@ internal sealed partial class OverlayForm
 
             lock (this.mechanicCache)
             {
+                this.supplyChestsNow.Clear();
+                this.SyncSupplyArea(h, area);
                 var awake = EntityReader.ReadMapHeader(h, area + EntityReader.AwakeMap) is { } awakeHeader
                     ? EntityReader.WalkMap(h, awakeHeader, 8000)
                     : new List<(uint, ulong)>();
@@ -105,6 +108,7 @@ internal sealed partial class OverlayForm
                         if (!this.mechanicCache.TryGetValue(key, out var info))
                         {
                             info = EntityReader.ReadInfo(h, entity);
+                            this.NoteSupplyDoodad(h, id, entity, info); // Supply Chest dekoru (OverlayForm.SupplySites.cs)
                             if (info is not null && !MechanicCandidate(info)) { info = NotMechanic; }
                             this.mechanicCache[key] = info;
                         }
@@ -125,6 +129,9 @@ internal sealed partial class OverlayForm
                             }
                             continue;
                         }
+
+                        // Conquerors Supply Chest: simgesi yoksa yolundan bulunuyor (OverlayForm.Supplies.cs).
+                        if (info is not null && this.AddSupplyChest(h, entity, info, found, seen, enabled, drawnEntities)) { continue; }
 
                         // Ritual sunaginin kendisi: simgesi yok ama uzaktakiler de listede (OverlayForm.Rituals.cs).
                         if (info is { IsMonster: false } &&
@@ -156,13 +163,15 @@ internal sealed partial class OverlayForm
 
                         // Kullanilmis: simge adi bitmis hale donduyse ya da shrine alindiysa haritadan siliniyor.
                         var taken = info.Components.TryGetValue("Shrine", out var shrine) && MechanicIcons.ShrineTaken(h, shrine);
-                        var state = $"{name}|shrineAlindi={taken}";
+                        var state = $"{name}|shrineAlindi={taken}{LeagueStateNote(h, name, info)}";
                         if (!this.mechanicState.TryGetValue(render, out var before) || before != state)
                         {
                             this.mechanicState[render] = state;
                             if (before is not null) { CrashLog.Write($"mekanik durumu degisti: {before} -> {state}  ({System.IO.Path.GetFileName(info.Path)})", null); }
+                            else if (IsLeagueIcon(name)) { CrashLog.Write($"lig varligi: {state}  ({info.Path}){PositionNote(h, render)}", null); }
                         }
 
+                        if (IsLeagueIcon(name) && IsSupplyChestPath(info.Path)) { this.NoteSupplyChestNow(h, render, RitualState(h, info) is > 0); }
                         if (MechanicIcons.LooksUsed(name) || taken) { continue; }
 
                         // Shrine: gorunen ad ("Meteoric Shrine"); okunamazsa "Shrine".
@@ -179,6 +188,7 @@ internal sealed partial class OverlayForm
                         // Expedition tasi: soket sayisi, "Expedition 4" (OverlayForm.Runeshape.cs)
                         if (name == ActiveStoneIcon && StoneSockets(h, info) is { } sockets) { label = $"Expedition {sockets}"; }
 
+                        if (IsLeagueIcon(name) && IsSupplyChestPath(info.Path)) { label = SupplyChestLabel; }
                         found[render] = (name, label);
                         drawnEntities.Add(entity);
                     }
@@ -187,6 +197,7 @@ internal sealed partial class OverlayForm
 
             this.AddRitualAltars(h, altarObjects, altarIcons, found, unnamedAltars);
             var spots = this.IncursionSpots(h, area, pedestals, found, seen, enabled);
+            spots = this.AddSupplySites(h, spots, seen, enabled);
             this.NameRitualAltars(h, unnamedAltars);
             if (this.ritualKind is { } learned)
             {
@@ -231,7 +242,8 @@ internal sealed partial class OverlayForm
         !info.IsMonster &&
         (info.Components.ContainsKey("MinimapIcon") ||
          info.Path.EndsWith("/ExpeditionMarker", StringComparison.Ordinal) ||
-         info.Path.Contains(RitualFolder, StringComparison.Ordinal));
+         info.Path.Contains(RitualFolder, StringComparison.Ordinal) ||
+         IsSupplyChestPath(info.Path));
 
     private void PaintMechanics(PaintEventArgs e, Matrix transform)
     {

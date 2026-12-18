@@ -147,24 +147,39 @@ internal sealed partial class OverlayForm
             }
         }
 
+        // Cok hedefte bilgi satirlari tek sutunda ekranin ortasina kadar inmesin: dort sutun, kisa yazi.
+        var brief = targets.Length > BriefTargets;
         for (var t = 0; t < targets.Length; t++)
         {
-            this.PaintAtlasGoal(g, size, targets[t], routes[t], places, radius, RouteColor(t), 60 + (t * 20), pointers, taken);
+            var infoX = brief ? size.Width * ((t % 4) + 0.5f) / 4f : size.Width / 2f;
+            var infoTop = brief ? 60f + (t / 4 * 18f) : 60f + (t * 20f);
+            this.PaintAtlasGoal(g, size, targets[t], routes[t], places, radius, RouteColor(t), infoX, infoTop, brief, pointers, taken);
         }
     }
 
+    private const int BriefTargets = 8;
+
     private void PaintAtlasGoal(
         Graphics g, Size size, (int, int) goal, List<(int, int)> route,
-        Dictionary<(int, int), PointF> places, float radius, Color color, float infoTop,
+        Dictionary<(int, int), PointF> places, float radius, Color color, float infoX, float infoTop, bool brief,
         List<AtlasPointer> pointers, List<RectangleF> taken)
     {
         var name = this.Atlas.NameOf(goal) ?? "target";
-        var info = route.Count == 0
-            ? $"{name}: no known route (pan the atlas towards it)"
-            : $"{name}: {route.Count - 1} maps before it, {route.Count} including it";
-        var hidden = route.Count(cell => !places.ContainsKey(cell));
-        if (hidden > 0) { info += $"  ({hidden} not on screen yet)"; }
-        taken.Add(DrawAtlasText(g, info, color, size.Width / 2f, infoTop));
+        string info;
+        if (brief)
+        {
+            info = route.Count == 0 ? $"{name}: no route" : $"{name}: {route.Count - 1} before";
+        }
+        else
+        {
+            info = route.Count == 0
+                ? $"{name}: no known route (pan the atlas towards it)"
+                : $"{name}: {route.Count - 1} maps before it, {route.Count} including it";
+            var hidden = route.Count(cell => !places.ContainsKey(cell));
+            if (hidden > 0) { info += $"  ({hidden} not on screen yet)"; }
+        }
+
+        taken.Add(DrawAtlasText(g, info, color, infoX, infoTop));
 
         if (!places.TryGetValue(goal, out var at)) { return; }
 

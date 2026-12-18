@@ -13,15 +13,17 @@ internal static class AtlasLayout
     /// <summary>
     ///     Atlas paneli: baglanti vektoru {ilk, son}, 20 baytlik kayitlar {kayit numarasi, x1, y1, x2, y2}.
     ///     1.0 yamasinda (11.12.2026) 0x590 -> 0x5E8; 15.12.2026 yamasinda 0x5E8 -> 0x5F0 (canli: 545 baglantinin
-    ///     545'inin iki ucu da panelin okunan haritalari; 0x5E8 artik 20'ye bolunmeyen bir isaretci).
+    ///     545'inin iki ucu da panelin okunan haritalari; 0x5E8 artik 20'ye bolunmeyen bir isaretci); 17.12.2026
+    ///     yamasinda 0x5F0 -> 0x5F8 (EdgeCandidates yedegi buldu: "atlas paneli bulundu ... (baglantilar +0x5F8)",
+    ///     dugum alanlari ayni kaldi).
     /// </summary>
-    internal const int Edges = 0x5F0;
+    internal const int Edges = 0x5F8;
 
     /// <summary>
     ///     Panel bulunamazsa baglanti vektoru bu yerlerde de deneniyor (kucuk bir yama kaymasi radari durdurmasin).
     ///     Dogru yer yine yapisiyla secilir: uclarin onda dokuzu panelin kendi haritalari olmali.
     /// </summary>
-    internal static readonly int[] EdgeCandidates = { 0x5F0, 0x5E8, 0x5F8, 0x5E0, 0x600, 0x5D8, 0x608, 0x5D0, 0x610 };
+    internal static readonly int[] EdgeCandidates = { 0x5F8, 0x5F0, 0x600, 0x5E8, 0x608, 0x5E0, 0x610, 0x5D8, 0x618 };
 
     internal const int EdgeStride = 20;
 

@@ -27,7 +27,7 @@ internal sealed class AtlasPage : UserControl
         this.settings = settings;
         this.overlay = overlay;
 
-        this.Size = new Size(560, 470);
+        this.Size = new Size(560, 505);
 
         var coloring = new CheckBox { Text = "Colour maps by biome", AutoSize = true, Checked = settings.AtlasColoring };
         coloring.Location = new Point(12, 10);
@@ -101,6 +101,18 @@ internal sealed class AtlasPage : UserControl
 
         this.Controls.AddRange(new Control[] { searchLabel, this.search, clearSearch, this.results, set, clear, clearAll, this.status });
 
+        var leagueLabel = new Label { Text = "League view key", AutoSize = true, Location = new Point(12, 478) };
+        var leagueKey = new HotKeyBox(settings.AtlasLeagueKey, k => { settings.AtlasLeagueKey = k; apply(); }, allowMouse: true);
+        leagueKey.SetBounds(130, 474, 110, 24);
+        var leagueHint = new Label
+        {
+            Text = "atlas open: league nodes only",
+            AutoSize = true,
+            ForeColor = SystemColors.GrayText,
+            Location = new Point(248, 478),
+        };
+        this.Controls.AddRange(new Control[] { leagueLabel, leagueKey, leagueHint });
+
         this.timer.Tick += (_, _) => this.Fill();
         this.timer.Start();
         this.Fill();
@@ -143,7 +155,9 @@ internal sealed class AtlasPage : UserControl
             .Select(t => new Row(
                 (t.n.X, t.n.Y),
                 $"{(t.chosen ? "> " : "")}{t.n.Name}  -  {AtlasLayout.BiomeName(t.n.Biome)}  -  " +
-                (t.before < 0 ? "no known route" : $"{t.before} maps before")))
+                (t.before < 0 ? "no known route" : $"{t.before} maps before") +
+                // Player Hideout odulu (OverlayForm.AtlasHideouts.cs); dugum atlasta henuz okunmadiysa bilinmiyor
+                (AtlasHideout.IsHideout(t.n) ? $"  -  {this.overlay.HideoutRewardText((t.n.X, t.n.Y)) ?? "reward not read yet"}" : "")))
             .ToList();
 
         var same = rows.Count == this.results.Items.Count &&

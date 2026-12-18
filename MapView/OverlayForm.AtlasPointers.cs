@@ -16,9 +16,6 @@ internal sealed partial class OverlayForm
     private const float PointerInset = 80f;
     private const float PointerLength = 50f;
 
-    /// <summary>Bundan uzak konumlar bozuk okuma sayiliyor (ekran boyu cinsinden).</summary>
-    private const float FarScreens = 50f;
-
     private static readonly Color SearchPointerColor = Color.White;
     private static readonly Color AlertPointerColor = Color.FromArgb(255, 225, 0);
     private static readonly Dictionary<int, Pen> PointerPens = new();
@@ -40,7 +37,7 @@ internal sealed partial class OverlayForm
     }
 
     /// <summary>Aramaya ya da uyari adlarina uyup ekran disinda kalanlardan en yakin MaxPointers tanesine ok.</summary>
-    private static void AddSoughtPointers(
+    private void AddSoughtPointers(
         Size size, List<(AtlasReader.Node Node, PointF At)> sought, (int, int)[] targets,
         Dictionary<(int, int), (int, int)> tree, bool search, List<AtlasPointer> pointers)
     {
@@ -61,7 +58,7 @@ internal sealed partial class OverlayForm
                 1 => " (can be entered now)",
                 _ => $" ({route.Count - 1} maps away)",
             };
-            pointers.Add(new AtlasPointer(at, node.Name + how, color, distance));
+            pointers.Add(new AtlasPointer(at, this.NodeLabel(node) + how, color, distance));
         }
     }
 
@@ -71,6 +68,8 @@ internal sealed partial class OverlayForm
         if (pointers.Count == 0) { return; }
 
         pointers.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+        // Cok hedefte (ornegin 30 rota) kenar oklarinin yazilari ekranin ortasina kadar kaymasin: en yakin 12'si.
+        if (pointers.Count > 12) { pointers.RemoveRange(12, pointers.Count - 12); }
         var tails = new (PointF Tail, PointF Dir)[pointers.Count];
         for (var i = 0; i < pointers.Count; i++)
         {

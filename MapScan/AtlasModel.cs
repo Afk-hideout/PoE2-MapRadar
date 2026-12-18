@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Poe2Map;
 
 /// <summary>
@@ -13,13 +11,6 @@ internal sealed class AtlasModel
     private readonly Dictionary<(int, int), AtlasReader.Node> nodes = new();
     private readonly Dictionary<(int, int), HashSet<(int, int)>> links = new();
 
-    /// <summary>
-    ///     Haritanin atlas duzlemindeki yeri (radarin kendi sabit cercevesinde). Oyun 15.12.2026'dan beri yalnizca
-    ///     bakilan cevreyi yukluyor; bir kez yuklenip konumu gorulen harita uzaga dusunce de buradan bulunuyor
-    ///     (OverlayForm.AtlasWorld.cs).
-    /// </summary>
-    private readonly Dictionary<(int, int), (float X, float Y)> world = new();
-
     internal int Count { get { lock (this.gate) { return this.nodes.Count; } } }
 
     private bool dirty;
@@ -27,14 +18,16 @@ internal sealed class AtlasModel
 
     /// <summary>
     ///     Gorulen atlas diske de yaziliyor; yoksa radar her yeniden acildiginda arama sadece o an
-    ///     bakilan cevreyi buluyordu. Satirlar: N x y biome durum kimlik ad [dunyaX dunyaY] / E x1 y1 x2 y2 (sekmeli).
+    ///     bakilan cevreyi buluyordu. Satirlar: N x y biome durum kimlik ad / E x1 y1 x2 y2 (sekmeli). v1.0.6'nin N
+    ///     satirlarinin sonuna yazdigi iki "dunya" sutunu bozuktu (OverlayForm.AtlasWorld.cs): okunmuyor, dosya bir
+    ///     sonraki kayitta onlarsiz yaziliyor.
     /// </summary>
     internal void Load(string path)
     {
         if (!File.Exists(path)) { return; }
         var seen = new List<AtlasReader.Node>();
         var edges = new List<AtlasReader.Edge>();
-        var placed = new List<((int, int) Cell, float X, float Y)>();
+        var oldColumns = false;
         foreach (var line in File.ReadAllLines(path))
         {
             var p = line.Split('\t');
@@ -42,12 +35,7 @@ internal sealed class AtlasModel
                 byte.TryParse(p[3], out var biome) && byte.TryParse(p[4], out var status))
             {
                 seen.Add(new AtlasReader.Node(0, x, y, p[5], p[6], biome, status));
-                if (p.Length == 9 &&
-                    float.TryParse(p[7], NumberStyles.Float, CultureInfo.InvariantCulture, out var wx) &&
-                    float.TryParse(p[8], NumberStyles.Float, CultureInfo.InvariantCulture, out var wy))
-                {
-                    placed.Add(((x, y), wx, wy));
-                }
+                oldColumns |= p.Length == 9;
             }
             else if (p.Length == 5 && p[0] == "E" && int.TryParse(p[1], out var x1) && int.TryParse(p[2], out var y1) &&
                      int.TryParse(p[3], out var x2) && int.TryParse(p[4], out var y2))
@@ -56,13 +44,8 @@ internal sealed class AtlasModel
             }
         }
 
-        this.Merge(seen, edges);
-        lock (this.gate)
-        {
-            foreach (var (cell, wx, wy) in placed) { this.world[cell] = (wx, wy); }
-        }
-
-        this.dirty = false;
+        this.Merge(seen, edges, live: false);
+        this.dirty = oldColumns;
     }
 
     /// <summary>Degisiklik varsa en fazla on saniyede bir yazar.</summary>
@@ -75,7 +58,7 @@ internal sealed class AtlasModel
             this.dirty = false;
             this.nextSave = DateTime.UtcNow.AddSeconds(10);
             lines = this.nodes.Values
-                .Select(n => $"N\t{n.X}\t{n.Y}\t{n.Biome}\t{n.Status}\t{n.Id}\t{n.Name}" + this.WorldColumns((n.X, n.Y)))
+                .Select(n => $"N\t{n.X}\t{n.Y}\t{n.Biome}\t{n.Status}\t{n.Id}\t{n.Name}")
                 .Concat(this.links.SelectMany(l => l.Value.Select(to => $"E\t{l.Key.Item1}\t{l.Key.Item2}\t{to.Item1}\t{to.Item2}")))
                 .ToList();
         }
@@ -84,7 +67,8 @@ internal sealed class AtlasModel
         File.WriteAllLines(path, lines);
     }
 
-    internal void Merge(List<AtlasReader.Node> seen, List<AtlasReader.Edge> edges)
+    /// <param name="live">Oyundan yeni okundu (dosyadan degil): o zaman gorulen adlar hafizadaki eski adlarin yerine geciyor.</param>
+    internal void Merge(List<AtlasReader.Node> seen, List<AtlasReader.Edge> edges, bool live = true)
     {
         lock (this.gate)
         {
@@ -102,14 +86,42 @@ internal sealed class AtlasModel
             {
                 this.nodes.Clear();
                 this.links.Clear();
-                this.world.Clear();
             }
 
             foreach (var n in seen)
             {
                 var cell = (n.X, n.Y);
-                if (!this.nodes.TryGetValue(cell, out var old) || old.Status != n.Status || old.Id != n.Id) { this.dirty = true; }
+                if (!this.nodes.TryGetValue(cell, out var old) || old.Status != n.Status || old.Id != n.Id || old.Name != n.Name)
+                {
+                    this.dirty = true;
+                }
+
                 this.nodes[cell] = n;
+            }
+
+            // Ad kimlige bagli ve yama adlari degistirebiliyor (17.12.2026: 18 harita, MapSeptic "Epitaph" -> "Septic",
+            // oyunun gunlugu da "Set Source [Septic]" diyor): gorulen kimligin adi o kimligin hafizadaki, su an
+            // gorunmeyen hucrelerine de yaziliyor. Dosyadan yuklerken degil: dosyada eski ve yeni ad karisik olabilir.
+            if (live)
+            {
+                var named = new Dictionary<string, string>();
+                foreach (var n in seen) { named[n.Id] = n.Name; }
+                List<(int, int)>? stale = null;
+                foreach (var (cell, n) in this.nodes)
+                {
+                    if (named.TryGetValue(n.Id, out var name) && n.Name != name) { (stale ??= new()).Add(cell); }
+                }
+
+                if (stale is not null)
+                {
+                    foreach (var cell in stale)
+                    {
+                        var n = this.nodes[cell];
+                        this.nodes[cell] = n with { Name = named[n.Id] };
+                    }
+
+                    this.dirty = true;
+                }
             }
 
             foreach (var e in edges)
@@ -120,46 +132,15 @@ internal sealed class AtlasModel
         }
     }
 
-    private string WorldColumns((int, int) cell) =>
-        this.world.TryGetValue(cell, out var w)
-            ? string.Create(CultureInfo.InvariantCulture, $"\t{w.X:0.#}\t{w.Y:0.#}")
-            : "";
-
-    internal int WorldCount { get { lock (this.gate) { return this.world.Count; } } }
-
-    internal bool TryWorld((int, int) cell, out (float X, float Y) at)
-    {
-        lock (this.gate) { return this.world.TryGetValue(cell, out at); }
-    }
-
-    /// <summary>Yalnizca yeri henuz bilinmeyen haritalari ekler (ilk olcum kalir).</summary>
-    internal int AddWorld(List<((int, int) Cell, float X, float Y)> placed)
-    {
-        var added = 0;
-        lock (this.gate)
-        {
-            foreach (var (cell, x, y) in placed)
-            {
-                if (!this.nodes.ContainsKey(cell) || !this.world.TryAdd(cell, (x, y))) { continue; }
-                added++;
-            }
-
-            if (added > 0) { this.dirty = true; }
-        }
-
-        return added;
-    }
-
-    /// <summary>Yeri bilinen haritalarin kopyasi (izgara -> duzlem yedek tahmini icin).</summary>
-    internal List<((int, int) Cell, float X, float Y)> WorldList()
-    {
-        lock (this.gate) { return this.world.Select(w => (w.Key, w.Value.X, w.Value.Y)).ToList(); }
-    }
-
     private void Link((int, int) from, (int, int) to)
     {
         if (!this.links.TryGetValue(from, out var set)) { this.links[from] = set = new(); }
         set.Add(to);
+    }
+
+    internal string? IdOf((int, int) cell)
+    {
+        lock (this.gate) { return this.nodes.TryGetValue(cell, out var n) ? n.Id : null; }
     }
 
     internal string? NameOf((int, int) cell)
@@ -176,6 +157,38 @@ internal sealed class AtlasModel
     internal List<AtlasReader.Node> All()
     {
         lock (this.gate) { return this.nodes.Values.ToList(); }
+    }
+
+    /// <summary>Conquerors of Wraeclast dugum turu (ic kimlige gore).</summary>
+    internal enum League { None, Castle, Mission, Outpost }
+
+    internal static League LeagueOf(string id) =>
+        !id.StartsWith("Conquerors_", StringComparison.Ordinal) ? League.None :
+        id.StartsWith("Conquerors_Castle_", StringComparison.Ordinal) ? League.Castle :
+        id == "Conquerors_Endgame_Recruit" ? League.Outpost : League.Mission;
+
+    /// <summary>
+    ///     Kaleye dogrudan bagli lig gorevleri (kalan, toplam): rehberlere gore kaleye saldirmadan once hepsi bitmeli.
+    ///     Bilinmiyorsa (0, 0).
+    /// </summary>
+    internal (int Left, int Total) Siege((int, int) castle)
+    {
+        lock (this.gate)
+        {
+            var left = 0;
+            var total = 0;
+            if (this.links.TryGetValue(castle, out var next))
+            {
+                foreach (var cell in next)
+                {
+                    if (!this.nodes.TryGetValue(cell, out var n) || LeagueOf(n.Id) != League.Mission) { continue; }
+                    total++;
+                    if (!n.Completed) { left++; }
+                }
+            }
+
+            return (left, total);
+        }
     }
 
     internal static bool Matches(AtlasReader.Node node, string query) =>

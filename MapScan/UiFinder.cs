@@ -384,16 +384,21 @@ internal static class UiFinder
         // Yoksa Tab kapali oldugu surece her denemede bes saniyelik bellek taramasi
         // yapip bos donerdi. Bulunan oge adresi ayni alanda sabit kaliyor; Tab'in
         // acik olup olmadigi sonra ogenin kendi gorunurluk bitinden okunuyor.
-        var all = Find(handle, log);
-        return all
+        return MapCandidates(handle, log, requireVisible).Select(e => (UiElement?)e).FirstOrDefault();
+    }
+
+    /// <summary>
+    ///     Buyuk harita ogesine benzeyen butun ogeler, en olasi once. Oyun arayuzu yeniden kurunca eski agacin ogesi de
+    ///     bellekte okunur kaliyor; hangisinin canli oldugunu cagiran secer (OverlayContext.RescueElement).
+    /// </summary>
+    internal static List<UiElement> MapCandidates(IntPtr handle, Action<string>? log = null, bool requireVisible = false) =>
+        Find(handle, log)
             .Where(e => (!requireVisible || e.Visible) && e.SizeX > 800 && e.SizeY > 500)
             .Where(e => Math.Abs(e.DefShiftX) < 5f && Math.Abs(e.DefShiftY + 20f) < 5f)
             .Where(e => e.Zoom is > 0.05f and < 20f)
             .OrderByDescending(e => e.Visible)
             .ThenByDescending(e => e.SizeX * e.SizeY)
-            .Select(e => (UiElement?)e)
-            .FirstOrDefault();
-    }
+            .ToList();
 
     internal static int Run()
     {

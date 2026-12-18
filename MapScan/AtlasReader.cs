@@ -21,8 +21,12 @@ internal static class AtlasReader
 
     internal readonly record struct Edge(int X1, int Y1, int X2, int Y2);
 
-    private const int MaxChildren = 10000;
-    private const int MaxVisited = 60000;
+    // Siradan arayuz ogesinin cocuk siniri (bozuk vektoru elemek icin). Atlas panelinde sinir yok (yalniz TryVector'in
+    // 4 MB'i): panel 18.12.2026 08:50 civari 13.206 cocuga cikti, eski 10.000 siniri yuzunden bos sanildi ve atlas
+    // cizimi saatlerce durdu. Atlas oyuncu ilerledikce buyuyor; panelle ilgili hicbir sayim atlasin boyutuna bagli
+    // bir sinirla kesilmemeli.
+    private const int MaxChildren = 60000;
+    private const int MaxVisited = 200000;
 
     /// <summary>Baglanti vektorunun panelde bulundugu yer: AtlasLayout.Edges, yama kaydirdiysa FindPanel'in buldugu.</summary>
     private static int edgesAt = AtlasLayout.Edges;
@@ -124,7 +128,7 @@ internal static class AtlasReader
         if (bytes % AtlasLayout.EdgeStride != 0) { return 0; }
 
         var count = bytes / AtlasLayout.EdgeStride;
-        if (count < 20 || count > 40000) { return 0; }
+        if (count < 20) { return 0; }
 
         var head = Read(handle, first, AtlasLayout.EdgeStride * 20);
         if (head is null) { return 0; }
@@ -169,10 +173,14 @@ internal static class AtlasReader
         return edges;
     }
 
-    internal static IReadOnlyList<ulong> Children(IntPtr handle, ulong element)
+    /// <summary>Cocuk vektorunun basi ve boyu: degismediyse atlas dugum listesi yeniden okunmuyor.</summary>
+    internal static (ulong First, int Bytes) ChildrenStamp(IntPtr handle, ulong element) =>
+        TryVector(handle, element + AtlasLayout.Children, out var first, out var bytes) ? (first, bytes) : (0, 0);
+
+    internal static IReadOnlyList<ulong> Children(IntPtr handle, ulong element, int max = MaxChildren)
     {
         if (!TryVector(handle, element + AtlasLayout.Children, out var first, out var bytes)) { return Array.Empty<ulong>(); }
-        if (bytes % 8 != 0 || bytes / 8 > MaxChildren) { return Array.Empty<ulong>(); }
+        if (bytes % 8 != 0 || bytes / 8 > max) { return Array.Empty<ulong>(); }
 
         var data = Read(handle, first, bytes);
         if (data is null) { return Array.Empty<ulong>(); }
@@ -189,7 +197,7 @@ internal static class AtlasReader
     internal static List<Node> ReadNodes(IntPtr handle, ulong panel, Dictionary<ulong, (string Id, string Name)?> names)
     {
         var nodes = new List<Node>();
-        foreach (var element in Children(handle, panel))
+        foreach (var element in Children(handle, panel, int.MaxValue))
         {
             var row = ReadPtr(handle, element + AtlasLayout.NameRow);
             if (row == 0) { continue; }
@@ -211,6 +219,16 @@ internal static class AtlasReader
         }
 
         return nodes;
+    }
+
+    /// <summary>Ogenin su anki izgara yeri: havuzdaki oge baska haritaya gecmis olabilir.</summary>
+    internal static (int X, int Y)? GridOf(IntPtr handle, ulong element)
+    {
+        var block = Read(handle, element + AtlasLayout.GridX, 8);
+        if (block is null) { return null; }
+        var x = BitConverter.ToInt32(block, 0);
+        var y = BitConverter.ToInt32(block, 4);
+        return InGrid(x) && InGrid(y) ? (x, y) : null;
     }
 
     // Math.Abs(int.MinValue) hata firlatiyor; rastgele bellekte cikabiliyor

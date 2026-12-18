@@ -72,6 +72,7 @@ internal sealed partial class OverlayContext : ApplicationContext
         menu.Items.Add("Settings", null, (_, _) => this.OpenSettings());
         menu.Items.Add("Atlas", null, (_, _) => { this.OpenSettings(); this.settingsForm?.ShowAtlas(); });
         menu.Items.Add("Flip radar (sync with the game map)", null, (_, _) => this.overlay.FlipRadar());
+        menu.Items.Add("Castle war", null, (_, _) => this.OpenWar());
         menu.Items.Add(new ToolStripSeparator());
         // tepsiden her cikista destek kutusu; kutu kapaninca program kapanir
         menu.Items.Add("Exit", null, (_, _) => SupportReminder.Show(exiting: true, this.ExitThread));
@@ -84,6 +85,7 @@ internal sealed partial class OverlayContext : ApplicationContext
 
         // her acilista destek kutusu (sag altta, kendiliginden kapanir)
         SupportReminder.Show(exiting: false, closed: null);
+        this.StartWarWatch();
 
         // 250 ms: alan degisimi artik tek bir isaretci okumasiyla algilaniyor, sik bakmak ucuz.
         this.timer.Interval = 250;
@@ -127,6 +129,7 @@ internal sealed partial class OverlayContext : ApplicationContext
         this.overlay.SetMonsterStyle(this.settings.MonsterVisible, this.settings.MonsterSize);
         this.overlay.SetHiddenPaths(this.settings.HiddenPaths);
         this.overlay.FlipKey = this.settings.FlipKey;
+        this.overlay.LeagueKey = this.settings.AtlasLeagueKey;
         this.overlay.SetMechanicFilter(this.settings.IconEnabled);
         this.overlay.SetLootStyle(this.settings.LootStyle);
         this.overlay.SetLootWatch(this.settings.LootWatch);
@@ -430,6 +433,13 @@ internal sealed partial class OverlayContext : ApplicationContext
     /// </summary>
     private void EnsureElement()
     {
+        if (this.overlay.ElementDoubted && this.overlay.MapElement != 0)
+        {
+            this.overlay.ElementDoubted = false;
+            this.RescueElement();
+            return;
+        }
+
         if (this.overlay.MapElement != 0)
         {
             if (UiFinder.Reread(this.handle, this.overlay.MapElement) is { } e &&

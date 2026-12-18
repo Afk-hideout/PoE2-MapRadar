@@ -15,7 +15,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <AssemblyName>BunuYazanTosun</AssemblyName>
     <!-- Her yayinda etiketle ayni olmali (v1.0.4 = 1.0.4); guncelleyici indirilen exe'nin surumunu buna gore sinar. -->
-    <Version>1.0.6</Version>
+    <Version>1.0.7</Version>
     <RootNamespace>Poe2Map</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <!-- Gelistirme (Debug) derlemesi de iyilestirilsin: kullanicinin calistirdigi exe bu; JIT iyilestirmesi kapaliyken kare suresi uzuyor. -->
@@ -44,11 +44,18 @@
     <Compile Include="..\MapView\OverlayForm.Atlas.cs" Link="Shared\OverlayForm.Atlas.cs" />
     <Compile Include="..\MapView\OverlayForm.AtlasTargets.cs" Link="Shared\OverlayForm.AtlasTargets.cs" />
     <Compile Include="..\MapView\OverlayForm.AtlasAlerts.cs" Link="Shared\OverlayForm.AtlasAlerts.cs" />
+    <Compile Include="..\MapView\OverlayForm.AtlasHideouts.cs" Link="Shared\OverlayForm.AtlasHideouts.cs" />
+    <Compile Include="..\MapView\OverlayForm.AtlasOnly.cs" Link="Shared\OverlayForm.AtlasOnly.cs" />
+    <Compile Include="..\MapView\OverlayForm.AtlasLeague.cs" Link="Shared\OverlayForm.AtlasLeague.cs" />
+    <Compile Include="..\MapView\OverlayForm.AtlasSupplies.cs" Link="Shared\OverlayForm.AtlasSupplies.cs" />
     <Compile Include="..\MapView\OverlayForm.AtlasPointers.cs" Link="Shared\OverlayForm.AtlasPointers.cs" />
     <Compile Include="..\MapView\OverlayForm.AtlasWorld.cs" Link="Shared\OverlayForm.AtlasWorld.cs" />
     <Compile Include="..\MapView\Homography.cs" Link="Shared\Homography.cs" />
     <Compile Include="..\MapView\AtlasAlertForm.cs" Link="Shared\AtlasAlertForm.cs" />
     <Compile Include="..\MapView\OverlayForm.Mechanics.cs" Link="Shared\OverlayForm.Mechanics.cs" />
+    <Compile Include="..\MapView\OverlayForm.Supplies.cs" Link="Shared\OverlayForm.Supplies.cs" />
+    <Compile Include="..\MapView\OverlayForm.SupplySites.cs" Link="Shared\OverlayForm.SupplySites.cs" />
+    <Compile Include="..\MapView\OverlayForm.ElementDoubt.cs" Link="Shared\OverlayForm.ElementDoubt.cs" />
     <Compile Include="..\MapView\OverlayForm.Rituals.cs" Link="Shared\OverlayForm.Rituals.cs" />
     <Compile Include="..\MapView\OverlayForm.Incursions.cs" Link="Shared\OverlayForm.Incursions.cs" />
     <Compile Include="..\MapView\OverlayForm.Loot.cs" Link="Shared\OverlayForm.Loot.cs" />
@@ -61,6 +68,8 @@
     <Compile Include="..\MapScan\UiText.cs" Link="Shared\UiText.cs" />
     <Compile Include="..\MapScan\AtlasLayout.cs" Link="Shared\AtlasLayout.cs" />
     <Compile Include="..\MapScan\AtlasReader.cs" Link="Shared\AtlasReader.cs" />
+    <Compile Include="..\MapScan\AtlasContent.cs" Link="Shared\AtlasContent.cs" />
+    <Compile Include="..\MapScan\AtlasHideout.cs" Link="Shared\AtlasHideout.cs" />
     <Compile Include="..\MapScan\AtlasModel.cs" Link="Shared\AtlasModel.cs" />
   </ItemGroup>
 

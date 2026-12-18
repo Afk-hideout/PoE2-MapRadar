@@ -493,6 +493,7 @@ internal sealed partial class OverlayForm : Form
         }
 
         this.flipWasDown = flip;
+        this.TrackLeagueKey(inFront);
     }
 
     private bool flipWasDown;

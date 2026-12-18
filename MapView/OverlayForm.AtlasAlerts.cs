@@ -58,7 +58,7 @@ internal sealed partial class OverlayForm
                 1 => "can be entered now",
                 _ => $"{route.Count - 1} maps away",
             };
-            lines.Add($"{n.Name} found - {how}");
+            lines.Add($"{this.NodeLabel(n)} found - {how}");
         }
 
         if (lines.Count == 0) { return; }

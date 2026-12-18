@@ -28,6 +28,9 @@ internal static class MechanicIcons
         new(new Regex("Irradiat", RegexOptions.IgnoreCase), "Irradiated", 0xC8FF00),
         new(new Regex("Sanctum|Sanctif", RegexOptions.IgnoreCase), "Sanctum", 0xFFFFFF),
         new(new Regex("Incursion|Temple", RegexOptions.IgnoreCase), "Incursion", 0xFF8C5A),
+        // Conquerors of Wraeclast: haritadaki lig icerigi "Open all Supply Chests". Simge tablosunda tek lig karsilasmasi
+        // simgesi var (ConquerorsEncounter / ...Inactive, 17.12.2026 bellekte); simgesiz sandiklar yoluyla isaretleniyor.
+        new(new Regex("^Conquerors(Encounter|Supply)", RegexOptions.IgnoreCase), "Supplies", 0xD2B48C),
     };
 
     /// <summary>Gorunen ad; bilinmeyen simge icin kimligin kendisi.</summary>
@@ -121,6 +124,17 @@ internal static class MechanicIcons
         var end = s.IndexOf('\0');
         if (end >= 0) { s = s[..end]; }
         return s.Length is >= 3 and <= 60 && s.All(c => c >= ' ' && c < 0x2000) ? s : null;
+    }
+
+    /// <summary>
+    ///     Sandik acildi mi: Chest bileseni +0x158 = sandik verisi (isaretci), +0x160 = acildi (1). PoE2'de oyunda
+    ///     dogrulanmadi (17.12.2026); yapi beklenene benzemiyorsa null, o zaman sandik cizilmeye devam ediyor.
+    /// </summary>
+    internal static bool? ChestOpened(IntPtr h, ulong chest)
+    {
+        var b = new byte[9];
+        if (!EntityReader.Read(h, chest + 0x158, b)) { return null; }
+        return PlayerChain.LooksLikePointer(BitConverter.ToUInt64(b, 0)) && b[8] <= 1 ? b[8] == 1 : null;
     }
 
     private static ulong Ptr(IntPtr h, ulong address)

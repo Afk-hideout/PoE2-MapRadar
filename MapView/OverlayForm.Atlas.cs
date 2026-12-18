@@ -42,6 +42,11 @@ internal sealed partial class OverlayForm
     private ulong atlasPanel;
     private int atlasRefreshing;
     private DateTime nextPanelSearch = DateTime.MinValue;
+
+    // Dugum listesi buyuk (18.12.2026: 13.206 cocuk, her okuma ~26.000 bellek okumasi): cocuk vektoru degismediyse
+    // bes saniye ayni liste kullaniliyor; atlas her acilista ve panel degisince hemen yeniden okunuyor.
+    private (ulong First, int Bytes) atlasStamp;
+    private DateTime nextNodeRead = DateTime.MinValue;
     private bool atlasWasOpen;
     private volatile List<AtlasReader.Node> atlasBuilt = new();
     private readonly Dictionary<ulong, UiFinder.UiElement> atlasNodes = new();
@@ -90,19 +95,24 @@ internal sealed partial class OverlayForm
             // Oyunun gunlugu atlas kapali diyorsa bellekte hic arama/okuma yok. Gunluk bulunamazsa (null)
             // eskisi gibi uc saniyede bir panel araniyor. Atlas acildigi anda arama beklemeden yapiliyor.
             GameLog.Poll(h);
+            this.TrackSupplies(h, element);
+            this.DropEnteredTargets();
             var open = GameLog.AtlasOpen;
+            if (open != false) { this.RefreshAtlasOnly(); }
             if (open == false)
             {
                 if (this.atlasWasOpen) { this.atlasWasOpen = false; CrashLog.Write("atlas kapandi (oyun gunlugu)", null); }
+                this.atlasMisses = 0;
                 return;
             }
 
             if (open == true && !this.atlasWasOpen)
             {
                 this.atlasWasOpen = true;
-                this.atlasWorldLogged = false;
+                this.atlasModelLogged = false;
                 this.atlasPointersLogged = false;
                 this.nextPanelSearch = DateTime.MinValue;
+                this.nextNodeRead = DateTime.MinValue;
                 CrashLog.Write("atlas acildi (oyun gunlugu)", null);
             }
 
@@ -126,14 +136,28 @@ internal sealed partial class OverlayForm
                     }
                 }
 
-                if (found == 0) { this.atlasBuilt = new(); return; }
+                if (found == 0)
+                {
+                    this.atlasBuilt = new();
+                    if (open == true) { this.NoteAtlasMiss(); }
+                    return;
+                }
                 if (UiFinder.ChildProjector(h, found, 1920, 1080) is not { Visible: true }) { return; }
             }
 
+            var stamp = AtlasReader.ChildrenStamp(h, this.atlasPanel);
+            if (stamp == this.atlasStamp && DateTime.UtcNow < this.nextNodeRead && this.atlasBuilt.Count > 0) { return; }
+            this.atlasStamp = stamp;
+            this.nextNodeRead = DateTime.UtcNow.AddSeconds(5);
+
             var built = AtlasReader.ReadNodes(h, this.atlasPanel, this.atlasNames);
+            // Olu arayuzde kalan eski panel baglantilarini koruyup dugumsuz kaliyor: yeniden aransin.
+            if (built.Count == 0) { this.atlasPanel = 0; this.atlasBuilt = built; return; }
+            this.atlasMisses = 0;
             this.Atlas.Merge(built, AtlasReader.ReadEdges(h, this.atlasPanel));
             this.atlasBuilt = built;
-            this.LearnAtlasWorld(h, built);
+            this.RefreshSupplyNodes(h, built);
+            this.RefreshHideoutRewards(h, built); // uyarilardan once: uyari kutusu odulu de yazsin
 
             this.atlasTree = this.Atlas.Tree();
             this.DropFinishedTargets();
@@ -174,30 +198,35 @@ internal sealed partial class OverlayForm
         g.SmoothingMode = SmoothingMode.None; // saydamlik anahtariyla kenar yumusatma siyah hale birakiyor
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit;
 
-        var query = this.atlasQuery;
+        // lig gorunumu (F7, OverlayForm.AtlasLeague.cs): yalnizca lig dugumleri; arama, uyari ve rotalar yok
+        var leagueOnly = this.atlasLeagueOnly;
+        var query = leagueOnly ? "" : this.atlasQuery;
         // arama varken aramaya uyanlar aranan; arama yokken uyari kutusundaki adlara uyanlar (sari halka, ok)
-        var alerts = query.Length == 0 ? Volatile.Read(ref this.alertNames) : Array.Empty<string>();
-        var targets = this.TargetArray();
+        // gecici filtre aciksa (OverlayForm.AtlasOnly.cs) uyari adlarinin atlas isaretleri de kapali
+        var alerts = !leagueOnly && query.Length == 0 && !this.AtlasOnlyOn ? Volatile.Read(ref this.alertNames) : Array.Empty<string>();
+        var targets = leagueOnly ? Array.Empty<(int, int)>() : this.TargetArray();
         var tree = this.atlasTree;
         var routes = targets.Select(t => AtlasModel.Route(tree, t)).ToList();
         var onRoute = routes.SelectMany(r => r).Concat(targets).ToHashSet();
         var places = new Dictionary<(int, int), PointF>();
         var radius = this.atlasRing * size.Height / 1080f;
         var sought = new List<(AtlasReader.Node Node, PointF At)>();
+        var supplies = this.supplyCells;
         var found = 0;
 
-        // Dugum ogeleri (panele gore yerleri) ucuncu karede bir okunuyor; panel kayinca ya da yakinlasinca
-        // degisen ust zincir (projector) her karede taze. Eskiden her karede yuzlerce dugum ayri ayri okunuyordu.
+        // Dugum ogeleri (panele gore yerleri) ve uzak haritalarin modeli ucuncu karede bir okunuyor; ust zincir
+        // (projector) her karede taze. Eskiden her karede yuzlerce dugum ayri ayri okunuyordu.
         if (!ReferenceEquals(built, this.atlasNodesFor))
         {
             this.atlasNodes.Clear();
             this.atlasNodesFor = built;
             this.atlasKnown = this.Atlas.All();
             this.atlasLoaded = built.Select(n => (n.X, n.Y)).ToHashSet();
+            this.RefreshLeagueCastles();
         }
 
         var fresh = ++this.atlasFrame % 3 == 0;
-        if (fresh || this.atlasToPanel is null) { this.UpdateFrameProjection(h, built); }
+        if (fresh) { this.UpdateAtlasModel(h, built, projector, size); }
 
         foreach (var node in built)
         {
@@ -208,9 +237,24 @@ internal sealed partial class OverlayForm
             var match = AtlasModel.Matches(node, query);
             if (match) { found++; }
             var alert = alerts.Length > 0 && AlertMatch(node.Name, alerts);
-            var special = alert || onRoute.Contains(cell);
-            var wanted = query.Length > 0 ? match : this.atlasColoring;
+            var league = AtlasModel.LeagueOf(node.Id);
+            var supply = supplies.Contains(cell);
+            if (leagueOnly && league == AtlasModel.League.None && !supply) { continue; }
+            var castle = league == AtlasModel.League.Castle;
+            // Player Hideout her zaman oduluyle (OverlayForm.AtlasHideouts.cs); gecici filtre acikken degil
+            var hideout = !leagueOnly && !this.AtlasOnlyOn && AtlasHideout.IsHideout(node);
+            var special = alert || castle || supply || hideout || onRoute.Contains(cell);
+            var wanted = leagueOnly || (query.Length > 0 ? match : this.AtlasOnlyMatch(node) ?? this.atlasColoring);
             if (!wanted && !special) { continue; }
+
+            // Modele gore ekrandan bir ekrandan fazla uzaktaki dugumun ogesi okunmuyor, yeri modelden: atlas buyudukce
+            // (18.12.2026: 13.206 cocuk) kare maliyeti dugum sayisiyla buyumesin. Ok ve rota icin bu yer yetiyor.
+            if (this.ModelPoint(size, cell) is { } guess && Screens(size, guess.X, guess.Y) > FarCullScreens)
+            {
+                places[cell] = guess;
+                if (match || alert) { sought.Add((node, guess)); }
+                continue;
+            }
 
             if (!this.atlasNodes.TryGetValue(node.Element, out var element) || fresh)
             {
@@ -220,39 +264,51 @@ internal sealed partial class OverlayForm
             }
 
             if (projector.Center(element) is not { } c) { continue; }
-            // Panel duz ve yalnizca kayiyor: uzaktaki haritanin konumu da gecerli (ekran disi oklar bunu kullaniyor).
-            // Yalnizca bozuk okumalar eleniyor.
-            if (Math.Abs(c.X) > FarScreens * size.Width || Math.Abs(c.Y) > FarScreens * size.Height) { continue; }
+            // Uzaktaki yuklu haritanin oyundaki yeri ters olabiliyor (kameranin arkasi): AtlasPlace o zaman modeli
+            // kullaniyor (OverlayForm.AtlasWorld.cs).
+            if (this.AtlasPlace(size, cell, c) is not { } point) { continue; }
 
-            var point = new PointF(c.X, c.Y);
             places[cell] = point;
-            if (c.X < 0 || c.Y < 0 || c.X > size.Width || c.Y > size.Height)
+            if (point.X < 0 || point.Y < 0 || point.X > size.Width || point.Y > size.Height)
             {
                 if (match || alert) { sought.Add((node, point)); }
                 continue;
             }
 
-            if (!wanted && !alert) { continue; }
+            if (!wanted && !alert && !castle && !supply && !hideout) { continue; }
+            if (supply) { PaintSupplyMark(g, point, radius); }
+
+            // lig dugumleri kendi renkleriyle (OverlayForm.AtlasLeague.cs); aranan ya da uyari olan normal cizimle
+            if (!match && !alert && this.PaintLeagueNode(g, node, point, radius, wanted)) { continue; }
 
             var color = this.BiomeColor(node.Biome);
             g.DrawEllipse(AtlasPen(color, match ? 3f : 2f), point.X - radius, point.Y - radius, radius * 2, radius * 2);
             if (alert) { MarkAtlasNode(g, point, radius, AlertPointerColor); }
+            else if (hideout) { MarkAtlasNode(g, point, radius, HideoutColor); }
             DrawAtlasText(g, node.Name, color, point.X, point.Y - radius - 17);
+            if (hideout) { this.PaintHideoutReward(g, cell, point, point.Y + radius + (supply ? 24 : 4)); }
         }
 
-        this.AddFarAtlasNodes(g, size, projector, query, alerts, targets, places, sought, radius, ref found);
+        this.AddFarAtlasNodes(g, size, query, alerts, targets, places, sought, radius, ref found);
+        this.PaintFarLeagueCastles(g, size, places, radius);
 
         // ustteki yazilar; ok etiketleri bunlara degmesin
         var taken = new List<RectangleF>();
-        if (query.Length > 0)
+        if (leagueOnly)
+        {
+            taken.Add(DrawAtlasText(g, $"League view ({this.LeagueKey & Keys.KeyCode} to leave)", Color.White, size.Width / 2f, 38));
+        }
+        else if (query.Length > 0)
         {
             var count = found == 0 ? "not found" : $"{found} found";
             taken.Add(DrawAtlasText(g, $"Search: {query} - {count}", Color.White, size.Width / 2f, 38));
         }
 
+        this.PaintSuppliesHeader(g, size, taken.Count > 0 ? 60 : 38, taken);
+
         var pointers = new List<AtlasPointer>();
         if (targets.Length > 0) { this.PaintAtlasRoutes(g, size, targets, routes, places, radius, pointers, taken); }
-        AddSoughtPointers(size, sought, targets, tree, query.Length > 0, pointers);
+        this.AddSoughtPointers(size, sought, targets, tree, query.Length > 0, pointers);
         PaintAtlasPointers(g, size, pointers, taken);
         if (!this.atlasPointersLogged && pointers.Count > 0)
         {

@@ -34,6 +34,8 @@
     <Compile Include="..\MapScan\GameLog.cs" Link="GameLog.cs" />
     <Compile Include="..\MapScan\AtlasLayout.cs" Link="AtlasLayout.cs" />
     <Compile Include="..\MapScan\AtlasReader.cs" Link="AtlasReader.cs" />
+    <Compile Include="..\MapScan\AtlasContent.cs" Link="AtlasContent.cs" />
+    <Compile Include="..\MapScan\AtlasHideout.cs" Link="AtlasHideout.cs" />
     <Compile Include="..\MapScan\AtlasModel.cs" Link="AtlasModel.cs" />
     <Compile Include="..\MapScan\MechanicIcons.cs" Link="MechanicIcons.cs" />
     <Compile Include="..\MapScan\UiText.cs" Link="UiText.cs" />
