@@ -6,7 +6,8 @@ namespace Poe2Map;
 ///     Conquerors of Wraeclast ligi (17.12.2026): atlastaki lig dugumleri kendi renkleriyle, sisin altindakiler dahil.
 ///     - Kale (Conquerors_Castle_*): taraf rengiyle cift halka, adi ve altinda "Siege: N missions left". Rehberlere
 ///       gore kaleye saldirmadan once ona dogrudan bagli butun lig gorevleri bitmeli; atlas verisinde her kaleye 1-3
-///       gorev bagli. Kaleler atlas boyamasi kapaliyken de cizilir; yuklu olmayan bilinen kaleler modelden.
+///       gorev bagli. Kale bitmisse (durum 3) yerine "Conquered" yazar: yan gorevler kalsa bile kusatma bitti.
+///       Kaleler atlas boyamasi kapaliyken de cizilir; yuklu olmayan bilinen kaleler modelden.
 ///     - Gorev (diger Conquerors_* dugumleri): turuncu halka ve adi.
 ///     - Recruitment Outpost: kucuk yesil halka, "Outpost".
 ///     Arama ya da uyari adina uyan lig dugumu normal (aranan) cizimle cizilir.
@@ -57,6 +58,7 @@ internal sealed partial class OverlayForm
         this.atlasCastles = this.atlasKnown.Where(n => AtlasModel.LeagueOf(n.Id) == AtlasModel.League.Castle).ToList();
         var text = string.Join("; ", this.atlasCastles.OrderBy(n => n.Name).Select(n =>
         {
+            if (n.Completed) { return $"{n.Name} [{n.X},{n.Y}] alindi"; }
             var (left, total) = this.Atlas.Siege((n.X, n.Y));
             return $"{n.Name} [{n.X},{n.Y}] {left}/{total}";
         }));
@@ -78,7 +80,11 @@ internal sealed partial class OverlayForm
                 g.DrawEllipse(AtlasPen(color, 2f), p.X - outer, p.Y - outer, outer * 2, outer * 2);
                 DrawAtlasText(g, node.Name, color, p.X, p.Y - outer - 17);
                 var (left, total) = this.Atlas.Siege((node.X, node.Y));
-                if (total > 0)
+                if (node.Completed)
+                {
+                    DrawAtlasText(g, "Conquered", color, p.X, p.Y + outer + 2);
+                }
+                else if (total > 0)
                 {
                     var siege = left == 0 ? "Siege: missions done" : left == 1 ? "Siege: 1 mission left" : $"Siege: {left} missions left";
                     DrawAtlasText(g, siege, color, p.X, p.Y + outer + 2);

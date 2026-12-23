@@ -47,37 +47,45 @@ internal sealed partial class OverlaySettings
 
                 var key = raw[..split].Trim().ToLowerInvariant();
                 var value = raw[(split + 1)..].Trim();
-
-                switch (key)
-                {
-                    case "renk" when int.TryParse(value.TrimStart('#'), NumberStyles.HexNumber,
-                        CultureInfo.InvariantCulture, out var rgb):
-                        settings.LineColor = Color.FromArgb(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
-                        break;
-                    case "guncelleme":
-                        settings.CheckUpdates = !value.Equals("kapali", StringComparison.OrdinalIgnoreCase);
-                        break;
-                    case "kalinlik" when int.TryParse(value, out var t):
-                        settings.Thickness = Math.Clamp(t, 1, OverlayForm.MaxThickness);
-                        break;
-                    default:
-                        ReadMonsterLine(settings, key, value);
-                        ReadAtlasLine(settings, key, value);
-                        ReadPathLine(settings, key, value);
-                        ReadFlipLine(settings, key, value);
-                        ReadLootLine(settings, key, value);
-                        ReadIconLine(settings, key, value);
-                        ReadWarLine(settings, key, value);
-                        break;
-                }
+                // Bozuk tek satir geri kalanini dusurmesin: eskiden ilk hatada okuma biterdi ve sonraki ilk Save()
+                // (yeni simge gorulunce otomatik) dosyayi o satirdan sonrasi varsayilan olarak yazardi.
+                try { ReadLine(settings, key, value); }
+                catch (Exception ex) { CrashLog.Write($"ayar satiri okunamadi: {key}", ex); }
             }
         }
-        catch
+        catch (Exception ex)
         {
             // Bozuk dosya varsayilanlarla acilmayi engellemesin.
+            CrashLog.Write("ayar dosyasi okunamadi", ex);
         }
 
         return settings;
+    }
+
+    private static void ReadLine(OverlaySettings settings, string key, string value)
+    {
+        switch (key)
+        {
+            case "renk" when int.TryParse(value.TrimStart('#'), NumberStyles.HexNumber,
+                CultureInfo.InvariantCulture, out var rgb):
+                settings.LineColor = Color.FromArgb(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+                break;
+            case "guncelleme":
+                settings.CheckUpdates = !value.Equals("kapali", StringComparison.OrdinalIgnoreCase);
+                break;
+            case "kalinlik" when int.TryParse(value, out var t):
+                settings.Thickness = Math.Clamp(t, 1, OverlayForm.MaxThickness);
+                break;
+            default:
+                ReadMonsterLine(settings, key, value);
+                ReadAtlasLine(settings, key, value);
+                ReadPathLine(settings, key, value);
+                ReadFlipLine(settings, key, value);
+                ReadLootLine(settings, key, value);
+                ReadIconLine(settings, key, value);
+                ReadWarLine(settings, key, value);
+                break;
+        }
     }
 
     /// <summary>

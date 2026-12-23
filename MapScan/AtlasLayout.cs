@@ -15,15 +15,18 @@ internal static class AtlasLayout
     ///     1.0 yamasinda (11.12.2026) 0x590 -> 0x5E8; 15.12.2026 yamasinda 0x5E8 -> 0x5F0 (canli: 545 baglantinin
     ///     545'inin iki ucu da panelin okunan haritalari; 0x5E8 artik 20'ye bolunmeyen bir isaretci); 17.12.2026
     ///     yamasinda 0x5F0 -> 0x5F8 (EdgeCandidates yedegi buldu: "atlas paneli bulundu ... (baglantilar +0x5F8)",
-    ///     dugum alanlari ayni kaldi).
+    ///     dugum alanlari ayni kaldi); 24.12.2026 yamasinda 0x5F8 -> 0x648 (yedegin sinirinin disindaydi, radar atlasi
+    ///     bulamadi; canli: 1092 baglanti, dugum alanlari yine ayni). Yedek o gun genis araliga cevrildi.
     /// </summary>
-    internal const int Edges = 0x5F8;
+    internal const int Edges = 0x648;
 
     /// <summary>
-    ///     Panel bulunamazsa baglanti vektoru bu yerlerde de deneniyor (kucuk bir yama kaymasi radari durdurmasin).
-    ///     Dogru yer yine yapisiyla secilir: uclarin onda dokuzu panelin kendi haritalari olmali.
+    ///     Panel bulunamazsa baglanti vektoru 0x500..0x7F8 arasinda da araniyor, bilinen yere en yakindan baslayarak
+    ///     (yama kaymasi radari durdurmasin). Dogru yer yine yapisiyla secilir: uclarin onda dokuzu panelin kendi haritalari
+    ///     olmali. Yalniz 100'den cok cocuklu ogelerde deneniyor, o yuzden genis aralik ucuz.
     /// </summary>
-    internal static readonly int[] EdgeCandidates = { 0x5F8, 0x5F0, 0x600, 0x5E8, 0x608, 0x5E0, 0x610, 0x5D8, 0x618 };
+    internal static readonly int[] EdgeCandidates =
+        Enumerable.Range(0, (0x800 - 0x500) / 8).Select(i => 0x500 + (8 * i)).OrderBy(o => Math.Abs(o - Edges)).ToArray();
 
     internal const int EdgeStride = 20;
 

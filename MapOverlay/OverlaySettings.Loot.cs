@@ -6,7 +6,7 @@ namespace Poe2Map;
 ///     Loot sekmesi: yerdeki esyanin adi ve fiyati. Fiyat poe.ninja'dan (LootPrices). Varsayilan kapali.
 ///
 ///         loot        = acik/kapali
-///         loot-lig    = Runes of Aldur
+///         loot-lig    = Conquerors of Wraeclast   (poe.ninja'da guncel degilse LootPrices guncel lige gecer)
 ///         loot-esik   = 1                  esik, secili birim cinsinden
 ///         loot-birim  = divine             divine / chaos / exalted
 ///         loot-unique = acik               unique'lerin adi (fiyatsiz) yazilsin mi
@@ -15,7 +15,7 @@ internal sealed partial class OverlaySettings
 {
     internal bool LootEnabled { get; set; }
 
-    internal string LootLeague { get; set; } = "Runes of Aldur";
+    internal string LootLeague { get; set; } = "Conquerors of Wraeclast";
 
     internal decimal LootThreshold { get; set; } = 1;
 

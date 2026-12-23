@@ -75,17 +75,51 @@ internal static class LootPrices
         {
             try
             {
-                using var doc = JsonDocument.Parse(Http.GetStringAsync("poe2/api/data/index-state").GetAwaiter().GetResult());
-                Leagues = doc.RootElement.GetProperty("economyLeagues").EnumerateArray()
-                    .Select(l => l.GetProperty("name").GetString() ?? "")
-                    .Where(n => n.Length > 0 && !n.StartsWith("SSF ", StringComparison.Ordinal) && !n.Contains("SSF", StringComparison.Ordinal))
-                    .ToArray();
+                FetchLeagues();
             }
             catch (Exception ex)
             {
                 CrashLog.Write("loot lig listesi", ex);
             }
         });
+    }
+
+    private static void FetchLeagues()
+    {
+        using var doc = JsonDocument.Parse(Http.GetStringAsync("poe2/api/data/index-state").GetAwaiter().GetResult());
+        Leagues = doc.RootElement.GetProperty("economyLeagues").EnumerateArray()
+            .Select(l => l.GetProperty("name").GetString() ?? "")
+            .Where(n => n.Length > 0 && !n.StartsWith("SSF ", StringComparison.Ordinal) && !n.Contains("SSF", StringComparison.Ordinal))
+            .ToArray();
+    }
+
+    /// <summary>
+    ///     Kayitli lig poe.ninja'nin guncel liglerinde yoksa guncel challenge ligine gecer. 22.12.2026: ayar dosyasi
+    ///     eski "Runes of Aldur" ligine donmustu; poe.ninja onu yalniz eski ligler arasinda tutuyor ve fiyatlar gelmiyordu.
+    /// </summary>
+    private static string ResolveLeague(string name)
+    {
+        try
+        {
+            if (Leagues.Length == 0) { FetchLeagues(); }
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("loot lig listesi", ex);
+            return name;
+        }
+
+        if (Leagues.Length == 0 || Leagues.Contains(name, StringComparer.OrdinalIgnoreCase)) { return name; }
+
+        var pick = Leagues.FirstOrDefault(l => !l.Contains("Standard", StringComparison.OrdinalIgnoreCase) &&
+                                               !l.Contains("Hardcore", StringComparison.OrdinalIgnoreCase) &&
+                                               !l.StartsWith("HC ", StringComparison.OrdinalIgnoreCase) &&
+                                               !l.Contains("Early Access", StringComparison.OrdinalIgnoreCase));
+        if (pick is null) { return name; }
+
+        CrashLog.Write($"loot ligi \"{name}\" poe.ninja'da guncel degil, \"{pick}\" kullaniliyor", null);
+        lock (Gate) { league = pick; }
+        return pick;
     }
 
     /// <summary>Esyanin fiyati (Divine). Listede yoksa null.</summary>
@@ -152,6 +186,7 @@ internal static class LootPrices
 
     private static void Refresh(string name)
     {
+        name = ResolveLeague(name);
         var fresh = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         double exalted = 0, chaos = 0;
         var failed = 0;

@@ -15,7 +15,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <AssemblyName>BunuYazanTosun</AssemblyName>
     <!-- Her yayinda etiketle ayni olmali (v1.0.4 = 1.0.4); guncelleyici indirilen exe'nin surumunu buna gore sinar. -->
-    <Version>1.0.7</Version>
+    <Version>1.0.8</Version>
     <RootNamespace>Poe2Map</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <!-- Gelistirme (Debug) derlemesi de iyilestirilsin: kullanicinin calistirdigi exe bu; JIT iyilestirmesi kapaliyken kare suresi uzuyor. -->
