@@ -181,7 +181,7 @@ internal sealed partial class OverlayForm
         if (GameLog.AtlasOpen == false) { return false; }
         if (this.atlasHidden && GameLog.AtlasOpen == true)
         {
-            e.Graphics.Clear(Color.Black); // gizli: ne atlas ne radar
+            this.ClearFrame(e.Graphics); // gizli: ne atlas ne radar
             return true;
         }
 
@@ -194,9 +194,11 @@ internal sealed partial class OverlayForm
         if (UiFinder.ChildProjector(h, panel, size.Width, size.Height) is not { Visible: true } projector) { return false; }
 
         var g = e.Graphics;
-        g.Clear(Color.Black); // arka plan artik ayrica boyanmiyor (OnPaintBackground bos)
+        this.ClearFrame(g); // arka plan artik ayrica boyanmiyor (OnPaintBackground bos)
         g.SmoothingMode = SmoothingMode.None; // saydamlik anahtariyla kenar yumusatma siyah hale birakiyor
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit;
+        g.InterpolationMode = InterpolationMode.NearestNeighbor; // hazir goruntuler (SpriteCache.cs) birebir kopyalansin
+        g.PixelOffsetMode = PixelOffsetMode.Half;
 
         // lig gorunumu (F7, OverlayForm.AtlasLeague.cs): yalnizca lig dugumleri; arama, uyari ve rotalar yok
         var leagueOnly = this.atlasLeagueOnly;
@@ -282,7 +284,7 @@ internal sealed partial class OverlayForm
             if (!match && !alert && this.PaintLeagueNode(g, node, point, radius, wanted)) { continue; }
 
             var color = this.BiomeColor(node.Biome);
-            g.DrawEllipse(AtlasPen(color, match ? 3f : 2f), point.X - radius, point.Y - radius, radius * 2, radius * 2);
+            SpriteCache.Ring(g, color, match ? 3f : 2f, point.X, point.Y, radius);
             if (alert) { MarkAtlasNode(g, point, radius, AlertPointerColor); }
             else if (hideout) { MarkAtlasNode(g, point, radius, HideoutColor); }
             DrawAtlasText(g, node.Name, color, point.X, point.Y - radius - 17);
@@ -327,39 +329,14 @@ internal sealed partial class OverlayForm
     {
         var size = AtlasTextSize(g, text);
         var x = centerX - (size.Width / 2f);
-        g.FillRectangle(AtlasBack, x, top, size.Width, size.Height);
-        g.DrawString(text, AtlasFont, AtlasBrush(color), x, top);
+        SpriteCache.Label(g, text, AtlasFont, color, x, top);
         return new RectangleF(x, top, size.Width, size.Height);
     }
 
-    private static SizeF AtlasTextSize(Graphics g, string text)
-    {
-        if (!AtlasTextSizes.TryGetValue(text, out var size))
-        {
-            if (AtlasTextSizes.Count > 4096) { AtlasTextSizes.Clear(); }
-            size = g.MeasureString(text, AtlasFont);
-            AtlasTextSizes[text] = size;
-        }
-
-        return size;
-    }
+    private static SizeF AtlasTextSize(Graphics g, string text) => SpriteCache.LabelSize(g, text, AtlasFont);
 
     // Kalem, firca ve yazi boylari her karede yeniden yaratilmasin (cizim yalnizca arayuz is parcaciginda).
-    private static readonly SolidBrush AtlasBack = new(Color.FromArgb(20, 20, 20));
-    private static readonly Dictionary<string, SizeF> AtlasTextSizes = new();
-    private static readonly Dictionary<int, SolidBrush> AtlasBrushes = new();
     private static readonly Dictionary<(int, float), Pen> AtlasPens = new();
-
-    private static SolidBrush AtlasBrush(Color color)
-    {
-        if (!AtlasBrushes.TryGetValue(color.ToArgb(), out var brush))
-        {
-            brush = new SolidBrush(color);
-            AtlasBrushes[color.ToArgb()] = brush;
-        }
-
-        return brush;
-    }
 
     private static Pen AtlasPen(Color color, float width)
     {

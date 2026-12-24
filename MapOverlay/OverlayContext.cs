@@ -49,6 +49,7 @@ internal sealed partial class OverlayContext : ApplicationContext
     private int strikes;
     private int failures;
     private DateTime nextGameCheck = DateTime.MinValue;
+    private Task<System.Diagnostics.Process?>? gameLookup;
     private long lastSlowTickLog;
 
     /// <summary>
@@ -94,6 +95,7 @@ internal sealed partial class OverlayContext : ApplicationContext
             // Tik arayuz is parcaciginda; uzun surerse radarin karesi o kadar takiliyor.
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             this.Tick();
+            this.overlay.Profile.Add(PaintProfile.Tick, started);
             var ms = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             if (ms > 30 && Environment.TickCount64 - this.lastSlowTickLog > 10_000)
             {
@@ -125,6 +127,9 @@ internal sealed partial class OverlayContext : ApplicationContext
 
     private void ApplySettings()
     {
+        this.overlay.SetCompatibility(this.settings.OldDrawing);
+        this.overlay.SetTransparency(this.settings.Transparency);
+        this.overlay.SetMaxRate(this.settings.MaxRate);
         this.overlay.SetStyle(true, this.settings.LineColor, this.settings.Thickness);
         this.overlay.SetMonsterStyle(this.settings.MonsterVisible, this.settings.MonsterSize);
         this.overlay.SetHiddenPaths(this.settings.HiddenPaths);
@@ -210,11 +215,20 @@ internal sealed partial class OverlayContext : ApplicationContext
     {
         if (this.busy) { return; }
 
-        // Surec listesini dolasmak pahali; tik 250 ms'ye inince her tikte yapilmasin.
-        if (DateTime.UtcNow >= this.nextGameCheck)
+        // Surec listesini dolasmak pahali (yuk altinda 45 ms'ye cikti, radar o kadar takildi): arka planda ve oyun
+        // yasiyorsa seyrek. Sonuc bir sonraki tikte burada aliniyor.
+        if (this.gameLookup is null)
         {
-            this.nextGameCheck = DateTime.UtcNow.AddSeconds(2);
-            var game = Native.FindGame();
+            if (DateTime.UtcNow >= this.nextGameCheck)
+            {
+                this.nextGameCheck = DateTime.UtcNow.AddSeconds(Native.IsRunning(this.handle) ? 10 : 2);
+                this.gameLookup = Task.Run(Native.FindGame);
+            }
+        }
+        else if (this.gameLookup.IsCompleted)
+        {
+            var game = this.gameLookup.IsCompletedSuccessfully ? this.gameLookup.Result : null;
+            this.gameLookup = null;
             if (game is null)
             {
                 this.SetTray("waiting for the game");

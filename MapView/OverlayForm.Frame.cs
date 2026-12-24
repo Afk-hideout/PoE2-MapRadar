@@ -14,7 +14,7 @@ namespace Poe2Map;
 ///     Simdi ayri bir is parcacigi DwmFlush'ta (ekranin bir sonraki birlestirmesi) bekliyor ve
 ///     arayuz is parcacigina TEK adim gonderiyor; onceki adim bitmeden yenisi gonderilmiyor, yani
 ///     birikme yok. Adimda okuma ve cizim birlikte (Invalidate + Update): her birlestirmede taze
-///     bir kare. En sik MinStepMs'de bir; overlay gizliyken 50 ms'de bir - oyuna donulunce hemen
+///     bir kare. En sik minStepMs'de bir; overlay gizliyken 50 ms'de bir - oyuna donulunce hemen
 ///     gorunsun diye tamamen durmuyor. Eski zamanlayici yalnizca bekci: is parcacigi bir sebeple
 ///     durursa adimlar 100 ms'de bir surer.
 /// </summary>
@@ -31,7 +31,8 @@ internal sealed partial class OverlayForm
     ///     240 Hz'de ucte bir (80). 6 ms denendi: bir adim ~6 ms surdugu icin 240 Hz'de adimlar 8 ve 12 ms
     ///     arasinda gidip geliyordu (ortalama 72, duzensiz); sabit aralik gozde daha puruzsuz.
     /// </summary>
-    private const double MinStepMs = 10.0;
+    /// <remarks>Ayarlardan degisebiliyor (SetMaxRate); buradaki varsayilan saniyede ~80 kare.</remarks>
+    private double minStepMs = 10.0;
 
     private const int HiddenStepMs = 50;
     private const long WatchdogMs = 100;
@@ -102,7 +103,7 @@ internal sealed partial class OverlayForm
 
                 // DWM beklemediyse (birlestirme kapali ya da hata) dongu bos yere donmesin.
                 if (!waited) { Thread.Sleep(2); }
-                if (Ms(Stopwatch.GetTimestamp() - last) < MinStepMs) { continue; }
+                if (Ms(Stopwatch.GetTimestamp() - last) < this.minStepMs) { continue; }
             }
 
             last = Stopwatch.GetTimestamp();
@@ -157,9 +158,17 @@ internal sealed partial class OverlayForm
             if (visible && !(this.lastFrameEmpty && this.LooksEmpty()))
             {
                 t = PaintProfile.Now;
-                this.Invalidate();
-                this.Update();
-                this.Profile.Add(PaintProfile.Paint, t);
+                if (this.composer is not { } composer)
+                {
+                    this.Invalidate();
+                    this.Update();
+                    this.Profile.Add(PaintProfile.Paint, t);
+                }
+                else
+                {
+                    this.ComposeStep(composer);
+                    this.Profile.Add(PaintProfile.Paint, t);
+                }
             }
 
             this.paceFast = visible;

@@ -80,14 +80,12 @@ internal sealed partial class OverlayForm
             {
                 var path = route.Field.PathFrom(player.X, player.Y);
                 if (path.Count > 0) { path.Add(new PointF(route.X / PlayerPos.UnitsPerCell, route.Y / PlayerPos.UnitsPerCell)); }
-                route.Points = path.Select(q => new PointF(q.X + this.MapOffsetX, q.Y + this.MapOffsetY)).ToArray();
+                route.Points = RouteLine.Simplify(
+                    path.ConvertAll(q => new PointF(q.X + this.MapOffsetX, q.Y + this.MapOffsetY)), RouteTolerance);
                 route.LastCell = playerCell;
             }
 
-            if (route.Points.Length < 2) { continue; }
-            var points = (PointF[])route.Points.Clone();
-            transform.TransformPoints(points);
-            g.DrawLines(pen, points);
+            RouteLine.Draw(g, pen, route.Points, transform, this.ClientSize, this.RouteEdge);
         }
     }
 }

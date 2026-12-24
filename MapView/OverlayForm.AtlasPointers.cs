@@ -33,7 +33,7 @@ internal sealed partial class OverlayForm
     private static void MarkAtlasNode(Graphics g, PointF at, float radius, Color color)
     {
         var r = radius * 1.6f;
-        g.DrawEllipse(AtlasPen(color, 3f), at.X - r, at.Y - r, r * 2, r * 2);
+        SpriteCache.Ring(g, color, 3f, at.X, at.Y, r);
     }
 
     /// <summary>Aramaya ya da uyari adlarina uyup ekran disinda kalanlardan en yakin MaxPointers tanesine ok.</summary>

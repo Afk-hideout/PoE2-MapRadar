@@ -11,11 +11,12 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PlatformTarget>x64</PlatformTarget>
     <InvariantGlobalization>true</InvariantGlobalization>
     <AssemblyName>BunuYazanTosun</AssemblyName>
     <!-- Her yayinda etiketle ayni olmali (v1.0.4 = 1.0.4); guncelleyici indirilen exe'nin surumunu buna gore sinar. -->
-    <Version>1.0.9</Version>
+    <Version>1.1.0</Version>
     <RootNamespace>Poe2Map</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <!-- Gelistirme (Debug) derlemesi de iyilestirilsin: kullanicinin calistirdigi exe bu; JIT iyilestirmesi kapaliyken kare suresi uzuyor. -->
@@ -86,6 +87,14 @@
     <Compile Include="..\MapView\PaintProfile.cs" Link="Shared\PaintProfile.cs" />
     <Compile Include="..\MapView\OverlayForm.Frame.cs" Link="Shared\OverlayForm.Frame.cs" />
     <Compile Include="..\MapView\OverlayForm.TerrainCache.cs" Link="Shared\OverlayForm.TerrainCache.cs" />
+    <Compile Include="..\MapView\OverlayForm.Composition.cs" Link="Shared\OverlayForm.Composition.cs" />
+    <Compile Include="..\MapView\CompositionPresenter.cs" Link="Shared\CompositionPresenter.cs" />
+    <Compile Include="..\MapView\FrameCanvas.cs" Link="Shared\FrameCanvas.cs" />
+    <Compile Include="..\MapView\RouteLine.cs" Link="Shared\RouteLine.cs" />
+    <Compile Include="..\MapView\SpriteCache.cs" Link="Shared\SpriteCache.cs" />
+    <Compile Include="..\MapView\OverlayForm.Slide.cs" Link="Shared\OverlayForm.Slide.cs" />
+    <Compile Include="..\MapView\OverlayForm.TerrainTiles.cs" Link="Shared\OverlayForm.TerrainTiles.cs" />
+    <Compile Include="..\MapView\OverlayForm.ScreenCheck.cs" Link="Shared\OverlayForm.ScreenCheck.cs" />
   </ItemGroup>
 
 </Project>

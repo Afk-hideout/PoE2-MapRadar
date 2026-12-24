@@ -24,9 +24,10 @@
 - ✨ **League mechanics** — Breach, Essence, Ritual, Strongbox, Shrine, Expedition and more marked on the radar with their names; choose which ones in the **Mechanics** tab. Ritual altars and Incursion sites show up as soon as you enter the map and disappear once done. Expedition stones show their socket count (e.g. *Expedition 4*) from the moment you enter and vanish once used; when you open one, every offered Runeshape reward gets its poe.ninja price and the most valuable one is marked.
 - ⚔️ **Conquerors of Wraeclast** — castles (with the missions left before the siege), missions and recruitment outposts are marked on the atlas; press **F7** while the atlas is open to see only league nodes. Maps *Abundant with War Supplies* get a ring, Supply Chests are marked inside maps (most of them as soon as you enter), and your Supplies total and what the last map gave are shown above the atlas. Tray menu → **Castle war** draws the castle war map from GGG's public castle data, with the weakest enemy castles next to your faction.
 - 🆕 **Path of Exile 2 1.0** — updated for the 1.0 release (tested on the Steam client).
-- ⚡ **Quick** — a new area is picked up in about 0.1–0.2 s.
+- ⚡ **Quick and light** — a new area is picked up in about 0.1–0.2 s. The overlay is drawn by the graphics card: while you walk the map slides instead of being redrawn, and only the parts that changed are sent to the screen.
+- 🌫️ **Transparency** — fade the whole overlay from 0 to 80 % in **Settings** → **Radar**.
 - 🔄 **Kept current** — updated quickly, especially at league starts and after game updates; it offers each new version itself when you start it.
-- 🔒 **Read-only** — it only reads game memory. It does not modify the game, inject code or send input. Online it only fetches poe.ninja prices, the exit list from GameHelper2's GitHub repository and GGG's public castle data (for the Castle war window), and checks GitHub for updates.
+- 🔒 **Read-only** — it only reads game memory. It does not modify the game, inject code or send input. To check that the overlay really shows, it compares up to ten pixels it has drawn itself with the screen; no picture is saved or sent. Online it only fetches poe.ninja prices, the exit list from GameHelper2's GitHub repository and GGG's public castle data (for the Castle war window), and checks GitHub for updates.
 
 ## 🚀 Quick start
 
@@ -34,8 +35,10 @@
 2. Start Path of Exile 2 and enter an area.
 3. Run `BunuYazanTosun.exe` — a tray icon appears.
 4. Press **Tab** to open the game's large map. The radar opens and closes with Tab, and only draws while the game is in front.
-5. Tray icon → **Settings** for line colour, thickness and the monster icons, plus the **Atlas**, **Paths**, **Mechanics** and **Loot** tabs.
+5. Tray icon → **Settings** for line colour, thickness, transparency and the monster icons, plus the **Atlas**, **Paths**, **Mechanics** and **Loot** tabs.
 6. When a new version is out, the radar asks at start and updates itself if you say yes (switch it off in **Settings** → *Check for updates at start*).
+
+> Overlay invisible or flickering on your PC? Tick **Settings** → **Radar** → *Old drawing*. Game not smooth on a slower PC? Lower *Max updates per second* on the same tab.
 
 > Every release lists the SHA-256 of its zip in the release notes, so you can check a download (or scan it) yourself.
 

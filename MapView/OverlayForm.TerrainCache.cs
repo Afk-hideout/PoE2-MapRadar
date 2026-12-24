@@ -89,49 +89,60 @@ internal sealed partial class OverlayForm
     /// </summary>
     private Matrix DrawTerrain(Graphics g, Matrix m)
     {
-        var img = this.terrain;
-        var client = this.ClientSize;
-        if (img is null || client.Width <= 0 || client.Height <= 0)
+        var e = m.Elements;
+        if (this.composer is not null)
         {
-            g.Clear(Color.Black);
+            // Zemin ayri katman: karolari kare bitince yerine konuyor (OverlayForm.TerrainTiles.cs). Ustune cizilenler
+            // karolarin tam piksellik yerine otursun.
+            this.terrainInFrame = true;
+            var origin = TileOrigin(m);
+            return new Matrix(e[0], e[1], e[2], e[3], -origin.X, -origin.Y);
+        }
+
+        if (!this.PlaceTerrain(m, out var sx, out var sy))
+        {
+            this.ClearFrame(g);
             return m;
         }
+
+        var client = this.ClientSize;
+        var hdc = g.GetHdc();
+        try { BitBlt(hdc, 0, 0, client.Width, client.Height, this.cacheDc, sx, sy, SrcCopy); }
+        finally { g.ReleaseHdc(hdc); }
+
+        return new Matrix(e[0], e[1], e[2], e[3], this.cacheTx + this.cacheMarginX - sx, this.cacheTy + this.cacheMarginY - sy);
+    }
+
+    /// <summary>
+    ///     Eski yol: zemin onbelleginin pencerenin sol ust kosesine gelen pikseli (sx, sy). Olcek, harita ya da pencere
+    ///     degistiyse veya kayma kenar payindan tastiysa onbellek yeniden ciziliyor.
+    /// </summary>
+    private bool PlaceTerrain(Matrix m, out int sx, out int sy)
+    {
+        sx = 0;
+        sy = 0;
+        var img = this.terrain;
+        var client = this.ClientSize;
+        if (img is null || client.Width <= 0 || client.Height <= 0) { return false; }
 
         // Hucre -> ekran: (x*a + y*c + tx, x*b + y*d + ty)
         var e = m.Elements;
         float a = e[0], b = e[1], c = e[2], d = e[3], tx = e[4], ty = e[5];
 
-        var rebuild = !ReferenceEquals(img, this.cacheFor) || client != this.cacheClient ||
-                      a != this.cacheA || b != this.cacheB || c != this.cacheC || d != this.cacheD;
-
-        int sx = 0, sy = 0;
-        if (!rebuild)
+        if (ReferenceEquals(img, this.cacheFor) && client == this.cacheClient &&
+            a == this.cacheA && b == this.cacheB && c == this.cacheC && d == this.cacheD)
         {
             sx = (int)MathF.Round(this.cacheTx + this.cacheMarginX - tx);
             sy = (int)MathF.Round(this.cacheTy + this.cacheMarginY - ty);
-            rebuild = sx < 0 || sy < 0 || sx > 2 * this.cacheMarginX || sy > 2 * this.cacheMarginY;
+            if (sx >= 0 && sy >= 0 && sx <= 2 * this.cacheMarginX && sy <= 2 * this.cacheMarginY) { return true; }
         }
 
-        if (rebuild)
-        {
-            var t = PaintProfile.Now;
-            var built = this.BuildTerrainCache(img, client, a, b, c, d, tx, ty);
-            this.Profile.Add(PaintProfile.CacheBuild, t);
-            if (!built)
-            {
-                g.Clear(Color.Black);
-                return m;
-            }
-
-            sx = this.cacheMarginX;
-            sy = this.cacheMarginY;
-        }
-
-        var hdc = g.GetHdc();
-        try { BitBlt(hdc, 0, 0, client.Width, client.Height, this.cacheDc, sx, sy, SrcCopy); }
-        finally { g.ReleaseHdc(hdc); }
-
-        return new Matrix(a, b, c, d, this.cacheTx + this.cacheMarginX - sx, this.cacheTy + this.cacheMarginY - sy);
+        var t = PaintProfile.Now;
+        var built = this.BuildTerrainCache(img, client, a, b, c, d, tx, ty);
+        this.Profile.Add(PaintProfile.CacheBuild, t);
+        sx = this.cacheMarginX;
+        sy = this.cacheMarginY;
+        return built;
     }
 
     private bool BuildTerrainCache(TerrainImage img, Size client, float a, float b, float c, float d, float tx, float ty)
@@ -247,7 +258,7 @@ internal sealed partial class OverlayForm
         this.cacheFor = null;
     }
 
-    /// <summary>Rengin, verilen saydamlikla siyahin uzerine konmus hali (GDI+ karisimiyla ayni).</summary>
+    /// <summary>Rengin, verilen saydamlikla siyahin uzerine konmus hali (GDI+ karisimiyla ayni), ust bayt 255 = opak.</summary>
     private static int OverBlack(Color color, int alpha) =>
-        (((color.R * alpha) + 127) / 255 << 16) | (((color.G * alpha) + 127) / 255 << 8) | (((color.B * alpha) + 127) / 255);
+        unchecked((int)0xFF000000) | (((color.R * alpha) + 127) / 255 << 16) | (((color.G * alpha) + 127) / 255 << 8) | (((color.B * alpha) + 127) / 255);
 }

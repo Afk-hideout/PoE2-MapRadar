@@ -49,6 +49,7 @@ internal sealed class SettingsForm : Form
             this.apply();
         };
 
+        var drawing = new DrawingPanel(settings, apply) { Location = new Point(270, 10) };
         var monsters = new MonsterPanel(settings, apply) { Location = new Point(12, 92) };
         var radar = new RadarSyncPanel(() => overlay.RadarOn, overlay.FlipRadar) { Location = new Point(12, monsters.Bottom + 10) };
         var updates = new CheckBox { AutoSize = true, Location = new Point(16, radar.Bottom + 10), Text = "Check for updates at start", Checked = settings.CheckUpdates };
@@ -68,7 +69,7 @@ internal sealed class SettingsForm : Form
         var radarPage = new TabPage("Radar") { UseVisualStyleBackColor = true };
         radarPage.Controls.AddRange(new Control[]
         {
-            colorLabel, this.colorButton, thicknessLabel, this.thicknessBox, monsters, radar, updates, flipLabel, flipKey, flipHint,
+            colorLabel, this.colorButton, thicknessLabel, this.thicknessBox, drawing, monsters, radar, updates, flipLabel, flipKey, flipHint,
         });
 
         var atlas = new AtlasPage(settings, overlay, apply) { Location = new Point(0, 0) };

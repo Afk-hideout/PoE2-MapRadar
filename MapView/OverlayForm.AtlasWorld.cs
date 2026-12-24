@@ -171,7 +171,7 @@ internal sealed partial class OverlayForm
             if (p.X < 0 || p.Y < 0 || p.X > size.Width || p.Y > size.Height) { sought.Add((node, p)); continue; }
 
             var color = this.BiomeColor(node.Biome);
-            g.DrawEllipse(AtlasPen(color, match ? 3f : 2f), p.X - radius, p.Y - radius, radius * 2, radius * 2);
+            SpriteCache.Ring(g, color, match ? 3f : 2f, p.X, p.Y, radius);
             if (alert) { MarkAtlasNode(g, p, radius, AlertPointerColor); }
             DrawAtlasText(g, node.Name, color, p.X, p.Y - radius - 17);
             if (AtlasHideout.IsHideout(node)) { this.PaintHideoutReward(g, cell, p, p.Y + radius + 4); }

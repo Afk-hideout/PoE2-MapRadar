@@ -290,10 +290,11 @@ internal sealed partial class OverlayForm
         g.SmoothingMode = SmoothingMode.None;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit;
 
+        var edge = this.CullEdge;
         for (var i = 0; i < count; i++)
         {
             var p = points[i];
-            if (!valid[i] || p.X < -20 || p.Y < -20 || p.X > this.ClientSize.Width + 20 || p.Y > this.ClientSize.Height + 20) { continue; }
+            if (!valid[i] || p.X < -edge || p.Y < -edge || p.X > this.ClientSize.Width + edge || p.Y > this.ClientSize.Height + edge) { continue; }
 
             var rgb = MechanicIcons.Rgb(ids[i]);
             var color = Color.FromArgb(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
@@ -305,10 +306,8 @@ internal sealed partial class OverlayForm
             g.DrawPolygon(outline, diamond);
 
             var text = labels[i];
-            var size = g.MeasureString(text, MechanicFont);
-            using var back = new SolidBrush(Color.FromArgb(20, 20, 20));
-            g.FillRectangle(back, p.X - (size.Width / 2f), p.Y - r - size.Height - 1, size.Width, size.Height);
-            g.DrawString(text, MechanicFont, fill, p.X - (size.Width / 2f), p.Y - r - size.Height - 1);
+            var size = SpriteCache.LabelSize(g, text, MechanicFont);
+            SpriteCache.Label(g, text, MechanicFont, color, p.X - (size.Width / 2f), p.Y - r - size.Height - 1);
 
             // Expedition tasi: acildiginda sunulan secenekler fiyatlariyla, en degerlisi ustte altin renkli,
             // "Expedition" yazisinin ustunde (OverlayForm.Runeshape.cs)
@@ -316,14 +315,11 @@ internal sealed partial class OverlayForm
             {
                 var lineHeight = size.Height;
                 var top = p.Y - r - size.Height - 2 - (extra.Length * lineHeight);
-                using var gold = new SolidBrush(Color.FromArgb(255, 215, 0));
-                using var other = new SolidBrush(Color.FromArgb(230, 230, 230));
                 for (var k = 0; k < extra.Length; k++)
                 {
-                    var lineSize = g.MeasureString(extra[k], MechanicFont);
-                    var y = top + (k * lineHeight);
-                    g.FillRectangle(back, p.X - (lineSize.Width / 2f), y, lineSize.Width, lineHeight);
-                    g.DrawString(extra[k], MechanicFont, k == 0 ? gold : other, p.X - (lineSize.Width / 2f), y);
+                    var lineSize = SpriteCache.LabelSize(g, extra[k], MechanicFont);
+                    var line = k == 0 ? Color.FromArgb(255, 215, 0) : Color.FromArgb(230, 230, 230);
+                    SpriteCache.Label(g, extra[k], MechanicFont, line, p.X - (lineSize.Width / 2f), top + (k * lineHeight));
                 }
             }
         }

@@ -55,6 +55,17 @@ internal static class Native
     internal static extern bool ReadProcessMemory(
         IntPtr process, IntPtr address, byte[] buffer, IntPtr size, out IntPtr bytesRead);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
+
+    /// <summary>Tutamacin sureci hala calisiyor mu? Tek cagri; surec listesi dolasilmiyor.</summary>
+    internal static bool IsRunning(IntPtr process)
+    {
+        const uint StillActive = 259;
+        return process != IntPtr.Zero && GetExitCodeProcess(process, out var code) && code == StillActive;
+    }
+
     /// <summary>
     ///     Oyun sürecini bulur. İsim eşleşmesi bizim kendi tercihimiz: GGG istemcisi
     ///     dağıtıma göre farklı adlar kullanıyor, hepsi "PathOfExile" ile başlıyor.

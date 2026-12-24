@@ -51,8 +51,18 @@ internal sealed partial class OverlayForm
         internal required Pen Pen;
         internal required SolidBrush Brush;
         internal int LastCell = -1;
+        internal long LastPathTick;
         internal PointF[] LastPoints = Array.Empty<PointF>();
     }
+
+    /// <summary>Kosarken her kaba hucrede yolu bastan yurumek yerine en sik bu arayla (ms); fark oyuncu isaretinin altinda kaliyor.</summary>
+    private const long PathRefreshMs = 60;
+
+    /// <summary>Rota pencerenin ne kadar disina cizilsin: kaydirilan goruntunun kenar payi kadar ki kayarken kenarda bosluk olmasin.</summary>
+    private int RouteEdge => this.composer is null ? 12 : SlideMargin;
+
+    /// <summary>Cizilen cizginin asil yoldan ayrilabilecegi en cok mesafe, hucre (~yarim piksel).</summary>
+    private const float RouteTolerance = 0.6f;
 
     private readonly Dictionary<(uint, ulong), EntityReader.EntityInfo?> exitCache = new();
     private readonly Dictionary<string, Color> exitColors = new(StringComparer.Ordinal);
@@ -253,8 +263,10 @@ internal sealed partial class OverlayForm
             if (!reached && target.Field is { } field)
             {
                 // Oyuncu kaba hucre degistirmediyse yol ayni; mesafe haritasini yeniden yurume.
-                if (target.LastCell != playerCell)
+                var now = Environment.TickCount64;
+                if (target.LastCell != playerCell && now - target.LastPathTick >= PathRefreshMs)
                 {
+                    target.LastPathTick = now;
                     var path = field.PathFrom(player.X, player.Y);
 
                     // Mesafe haritasi kapinin cevresini hedef sayiyor (kapi cogu zaman duvarin
@@ -265,16 +277,12 @@ internal sealed partial class OverlayForm
                         path.Add(new PointF(target.Exit.X / PlayerPos.UnitsPerCell, target.Exit.Y / PlayerPos.UnitsPerCell));
                     }
 
-                    target.LastPoints = path.Select(q => new PointF(q.X + this.MapOffsetX, q.Y + this.MapOffsetY)).ToArray();
+                    target.LastPoints = RouteLine.Simplify(
+                        path.ConvertAll(q => new PointF(q.X + this.MapOffsetX, q.Y + this.MapOffsetY)), RouteTolerance);
                     target.LastCell = playerCell;
                 }
 
-                if (target.LastPoints.Length >= 2)
-                {
-                    var points = (PointF[])target.LastPoints.Clone();
-                    transform.TransformPoints(points);
-                    e.Graphics.DrawLines(target.Pen, points);
-                }
+                RouteLine.Draw(e.Graphics, target.Pen, target.LastPoints, transform, this.ClientSize, this.RouteEdge);
             }
 
             // Cikisin yeri: kucuk dolu kare ve gittigi yer. Yol cizilmese de gorunsun.

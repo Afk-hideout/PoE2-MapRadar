@@ -28,7 +28,6 @@ internal sealed partial class OverlayForm
     private (ulong Render, string Text, bool Unique, bool Watched)[] loots = Array.Empty<(ulong, string, bool, bool)>();
     private int lootRefreshing;
     private string lastLootLog = "";
-    private readonly Dictionary<string, SizeF> lootSizes = new();
 
     internal void SetLootStyle(LootStyle style)
     {
@@ -224,7 +223,6 @@ internal sealed partial class OverlayForm
         var saved = g.SmoothingMode;
         g.SmoothingMode = SmoothingMode.None;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit;
-        using var back = new SolidBrush(Color.FromArgb(20, 20, 20));
         using var gold = new SolidBrush(Color.FromArgb(255, 215, 0));
         using var brown = new SolidBrush(Color.FromArgb(230, 140, 60));
 
@@ -233,13 +231,14 @@ internal sealed partial class OverlayForm
         var visible = new bool[list.Length];
         var sizes = new SizeF[list.Length];
         var framed = new bool[list.Length];
+        var edge = this.CullEdge;
         for (var i = 0; i < list.Length; i++)
         {
             var p = points[i];
-            visible[i] = valid[i] && p.X >= -20 && p.Y >= -20 && p.X <= this.ClientSize.Width + 20 && p.Y <= this.ClientSize.Height + 20;
+            visible[i] = valid[i] && p.X >= -edge && p.Y >= -edge && p.X <= this.ClientSize.Width + edge && p.Y <= this.ClientSize.Height + edge;
             if (!visible[i]) { continue; }
 
-            sizes[i] = this.LootTextSize(g, list[i].Text);
+            sizes[i] = SpriteCache.LabelSize(g, list[i].Text, LootFont);
             framed[i] = list[i].Watched;
         }
 
@@ -264,26 +263,12 @@ internal sealed partial class OverlayForm
             if (!visible[i]) { continue; }
 
             var box = boxes[i];
-            g.FillRectangle(back, box);
-            g.DrawString(list[i].Text, LootFont, list[i].Unique ? brown : gold, box.X, box.Y);
+            SpriteCache.Label(g, list[i].Text, LootFont, list[i].Unique ? brown.Color : gold.Color, box.X, box.Y);
 
             // Izlenen unique: etiket kare icinde.
             if (list[i].Watched) { g.DrawRectangle(frame, box.X - 3, box.Y - 3, box.Width + 6, box.Height + 6); }
         }
 
         g.SmoothingMode = saved;
-    }
-
-    /// <summary>Etiket boyu her karede yeniden olculmesin: yazi degismedikce ayni.</summary>
-    private SizeF LootTextSize(Graphics g, string text)
-    {
-        if (!this.lootSizes.TryGetValue(text, out var size))
-        {
-            if (this.lootSizes.Count > 512) { this.lootSizes.Clear(); }
-            size = g.MeasureString(text, LootFont);
-            this.lootSizes[text] = size;
-        }
-
-        return size;
     }
 }

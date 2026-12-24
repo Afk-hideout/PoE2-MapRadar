@@ -20,9 +20,11 @@ internal sealed class PaintProfile
     internal const int Loot = 7;
     internal const int Atlas = 8;
     internal const int CacheBuild = 9;
+    internal const int Present = 10;
+    internal const int Tick = 11;
 
     private static readonly string[] Names =
-        ["okuma", "pencere", "cizim", "zemin", "yollar", "canavarlar", "mekanik", "loot", "atlas", "zemin onbellegi"];
+        ["okuma", "pencere", "cizim", "zemin", "yollar", "canavarlar", "mekanik", "loot", "atlas", "zemin onbellegi", "basma", "tik"];
 
     private const int WindowSeconds = 30;
 
@@ -35,6 +37,10 @@ internal sealed class PaintProfile
     private long lastVisibleStep;
     private long longestGap;
     private int longGaps;
+    private long pixelsChanged;
+    private long pixelsTotal;
+    private int sameFrames;
+    private int slides;
 
     internal static long Now => Stopwatch.GetTimestamp();
 
@@ -45,6 +51,20 @@ internal sealed class PaintProfile
         this.counts[section]++;
         if (spent > this.peaks[section]) { this.peaks[section] = spent; }
     }
+
+    /// <summary>Yeni ekrana basma yolunda bir karenin ekrana gonderilen ve toplam piksel sayisi.</summary>
+    internal void AddPixels(long changed, long total)
+    {
+        this.pixelsChanged += changed;
+        this.pixelsTotal += total;
+        if (changed == 0) { this.sameFrames++; }
+    }
+
+    /// <summary>Satirin sonuna eklenen, ekrana basma yoluna ozel bilgi.</summary>
+    internal Func<string>? Extra;
+
+    /// <summary>Icerik yeniden cizilmeden yalnizca katmanlarin kaydirildigi adim.</summary>
+    internal void AddSlide() => this.slides++;
 
     /// <summary>Bir adim bitti; pencere doldugunda ozeti yazar.</summary>
     internal void Step(bool visible)
@@ -89,7 +109,8 @@ internal sealed class PaintProfile
         CrashLog.Write(
             $"kare bolumleri ({seconds:0} s): {this.steps / seconds:0} adim/sn, {this.counts[Paint] / seconds:0} cizim/sn, " +
             $"en uzun ara {this.longestGap * 1000.0 / Stopwatch.Frequency:0} ms ({this.longGaps} kez >33 ms), islemci %{core:0} cekirdek, " +
-            $"bellek {self.WorkingSet64 / (1024 * 1024)} MB | ortalama/en uzun: {string.Join(", ", parts)}", null);
+            $"bellek {self.WorkingSet64 / (1024 * 1024)} MB | ortalama/en uzun: {string.Join(", ", parts)}" +
+            (this.pixelsTotal == 0 ? "" : $" | degisen piksel %{100.0 * this.pixelsChanged / this.pixelsTotal:0.0}, ayni kare {this.sameFrames}, kaydirma {this.slides / seconds:0}/sn, {this.Extra?.Invoke()}"), null);
 
         Array.Clear(this.ticks);
         Array.Clear(this.counts);
@@ -97,6 +118,10 @@ internal sealed class PaintProfile
         this.steps = 0;
         this.longestGap = 0;
         this.longGaps = 0;
+        this.pixelsChanged = 0;
+        this.pixelsTotal = 0;
+        this.sameFrames = 0;
+        this.slides = 0;
         this.windowStart = now;
         this.cpuStart = cpu;
     }

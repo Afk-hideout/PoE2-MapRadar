@@ -57,7 +57,7 @@ internal sealed partial class OverlayForm
     private static void PaintSupplyMark(Graphics g, PointF p, float radius)
     {
         var r = radius + 6;
-        g.DrawEllipse(AtlasPen(SupplyColor, 2f), p.X - r, p.Y - r, r * 2, r * 2);
+        SpriteCache.Ring(g, SupplyColor, 2f, p.X, p.Y, r);
         DrawAtlasText(g, "War Supplies", SupplyColor, p.X, p.Y + radius + 4);
     }
 

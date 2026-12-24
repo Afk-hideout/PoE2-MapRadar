@@ -76,8 +76,8 @@ internal sealed partial class OverlayForm
             {
                 var color = CastleColor(node.Id);
                 var outer = radius + 5;
-                g.DrawEllipse(AtlasPen(color, 3f), p.X - radius, p.Y - radius, radius * 2, radius * 2);
-                g.DrawEllipse(AtlasPen(color, 2f), p.X - outer, p.Y - outer, outer * 2, outer * 2);
+                SpriteCache.Ring(g, color, 3f, p.X, p.Y, radius);
+                SpriteCache.Ring(g, color, 2f, p.X, p.Y, outer);
                 DrawAtlasText(g, node.Name, color, p.X, p.Y - outer - 17);
                 var (left, total) = this.Atlas.Siege((node.X, node.Y));
                 if (node.Completed)
@@ -96,7 +96,7 @@ internal sealed partial class OverlayForm
             case AtlasModel.League.Mission:
                 if (wanted)
                 {
-                    g.DrawEllipse(AtlasPen(MissionColor, 2f), p.X - radius, p.Y - radius, radius * 2, radius * 2);
+                    SpriteCache.Ring(g, MissionColor, 2f, p.X, p.Y, radius);
                     DrawAtlasText(g, node.Name, MissionColor, p.X, p.Y - radius - 17);
                 }
 
@@ -106,7 +106,7 @@ internal sealed partial class OverlayForm
                 if (wanted)
                 {
                     var r = radius * 0.7f;
-                    g.DrawEllipse(AtlasPen(OutpostColor, 2f), p.X - r, p.Y - r, r * 2, r * 2);
+                    SpriteCache.Ring(g, OutpostColor, 2f, p.X, p.Y, r);
                     DrawAtlasText(g, "Outpost", OutpostColor, p.X, p.Y - r - 17);
                 }
 

@@ -84,6 +84,7 @@ internal sealed partial class OverlaySettings
                 ReadLootLine(settings, key, value);
                 ReadIconLine(settings, key, value);
                 ReadWarLine(settings, key, value);
+                ReadDrawingLine(settings, key, value);
                 break;
         }
     }
@@ -139,6 +140,7 @@ internal sealed partial class OverlaySettings
             lines.AddRange(this.IconLines());
             lines.AddRange(this.LootLines());
             lines.AddRange(this.WarLines());
+            lines.AddRange(this.DrawingLines());
             lines.Add("");
             lines.Add("# Radari tersleyen kisayol");
             lines.Add($"flip = {this.FlipKey}");

@@ -232,6 +232,7 @@ internal sealed partial class OverlayForm
 
         var width = this.ClientSize.Width;
         var height = this.ClientSize.Height;
+        var edge = this.CullEdge;
 
         for (var i = 0; i < list.Length; i++)
         {
@@ -240,7 +241,7 @@ internal sealed partial class OverlayForm
             var rarity = list[i].Rarity;
             var d = style.Diameter[rarity];
             var p = points[i];
-            if (p.X < -d || p.Y < -d || p.X > width + d || p.Y > height + d) { continue; }
+            if (p.X < -edge || p.Y < -edge || p.X > width + edge || p.Y > height + edge) { continue; }
 
             var left = p.X - (d / 2f);
             var top = p.Y - (d / 2f);
