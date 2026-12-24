@@ -20,6 +20,10 @@ namespace Poe2Map;
 ///
 ///     Algoritma Dial'in kova kuyrugu: maliyetler kucuk tamsayi oldugu icin ikili
 ///     yigindan cok daha hizli, milyonlarca hucrede dogrusal.
+///
+///     Mesafeler 64x64 hucrelik sayfalarda, yalnizca ulasilan yerlerde tutuluyor (24.12.2026).
+///     Eskiden her hedef butun izgara kadar tek bir dizi aciyordu: Trial of the Sekhemas'in 3. katinda
+///     (5313x11454, 20'den fazla cikis) hedef basina 61 MB, birkac yeniden hesaptan sonra toplam 7.5 GB.
 /// </summary>
 internal sealed class FlowField
 {
@@ -27,6 +31,12 @@ internal sealed class FlowField
 
     private const int Unreached = int.MaxValue;
     private const int Buckets = 64;
+
+    /// <summary>Hedefin cevresinde baslangic sayilan yurunebilir hucrelerin uzakligi (kaba hucre).</summary>
+    private const int SeedRadius = 6;
+
+    private const int PageBits = 6;
+    private const int PageMask = (1 << PageBits) - 1;
 
     private static readonly (int Dx, int Dy, int Cost)[] Steps =
     {
@@ -37,23 +47,49 @@ internal sealed class FlowField
     private readonly int width;
     private readonly int height;
     private readonly byte[] cost;
-    private readonly int[] distance;
+    private readonly int targetX;
+    private readonly int targetY;
+    private readonly int pagesPerRow;
+    private readonly int[]?[] pages;
 
-    private FlowField(int width, int height, byte[] cost, int[] distance)
+    private FlowField(byte[] cost, int width, int height, int targetX, int targetY)
     {
+        this.cost = cost;
         this.width = width;
         this.height = height;
-        this.cost = cost;
-        this.distance = distance;
+        this.targetX = targetX;
+        this.targetY = targetY;
+        this.pagesPerRow = (width + PageMask) >> PageBits;
+        this.pages = new int[]?[this.pagesPerRow * ((height + PageMask) >> PageBits)];
+    }
+
+    /// <summary>Dunya konumunun kaba hucresi (tek eksen).</summary>
+    private static int CoarseCell(float world) => (int)(world / PlayerChain.WorldPerCell) / Factor;
+
+    private int DistanceAt(int x, int y)
+    {
+        var page = this.pages[((y >> PageBits) * this.pagesPerRow) + (x >> PageBits)];
+        return page is null ? Unreached : page[((y & PageMask) << PageBits) | (x & PageMask)];
+    }
+
+    /// <summary>Hucrenin mesafesi, yazmak icin; sayfasi yoksa acilir.</summary>
+    private ref int DistanceSlot(int x, int y)
+    {
+        ref var page = ref this.pages[((y >> PageBits) * this.pagesPerRow) + (x >> PageBits)];
+        if (page is null)
+        {
+            page = GC.AllocateUninitializedArray<int>(1 << (2 * PageBits));
+            Array.Fill(page, Unreached);
+        }
+
+        return ref page[((y & PageMask) << PageBits) | (x & PageMask)];
     }
 
     /// <summary>
     ///     Kaba maliyet izgarasi: 0 = kapali, 1..5 = en acik ince hucrenin degeri.
-    ///     Kapilar (zeminde kapali gorunen ama acilan gecitler) yurunebilir sayiliyor.
+    ///     Kapilar sonra ekleniyor (OpenDoors).
     /// </summary>
-    internal static byte[] BuildCostGrid(
-        byte[] raw, int bytesPerRow, int gridX, int gridY, IEnumerable<(float X, float Y)> doors,
-        out int width, out int height)
+    internal static byte[] BuildCostGrid(byte[] raw, int bytesPerRow, int gridX, int gridY, out int width, out int height)
     {
         width = (gridX + Factor - 1) / Factor;
         height = (gridY + Factor - 1) / Factor;
@@ -77,11 +113,21 @@ internal sealed class FlowField
             }
         }
 
-        // Radar'daki gibi: kapinin cevresindeki 5x5 ince hucre (kaba izgarada 3x3) acik.
+        return grid;
+    }
+
+    /// <summary>
+    ///     Kapilar (zeminde kapali gorunen ama acilan gecitler) yurunebilir sayiliyor: Radar'daki gibi kapinin
+    ///     cevresindeki 5x5 ince hucre (kaba izgarada 3x3) acilir. Donen: bu cagrida acilan hucreler; kapilarin
+    ///     hepsi zaten acildiysa bos. Gorulen kapi, uzaklasinca bellekten dusse de acik kalir.
+    /// </summary>
+    internal static List<int> OpenDoors(byte[] grid, int width, int height, IEnumerable<(float X, float Y)> doors)
+    {
+        var opened = new List<int>();
         foreach (var (dx, dy) in doors)
         {
-            var cx = (int)(dx / PlayerChain.WorldPerCell) / Factor;
-            var cy = (int)(dy / PlayerChain.WorldPerCell) / Factor;
+            var cx = CoarseCell(dx);
+            var cy = CoarseCell(dy);
             for (var oy = -1; oy <= 1; oy++)
             {
                 for (var ox = -1; ox <= 1; ox++)
@@ -90,12 +136,38 @@ internal sealed class FlowField
                     var y = cy + oy;
                     if (x < 0 || y < 0 || x >= width || y >= height) { continue; }
                     var c = (y * width) + x;
-                    if (grid[c] == 0) { grid[c] = 3; }
+                    if (grid[c] != 0) { continue; }
+                    grid[c] = 3;
+                    opened.Add(c);
                 }
             }
         }
 
-        return grid;
+        return opened;
+    }
+
+    /// <summary>
+    ///     Yeni acilan hucreler (OpenDoors) bu haritayi degistirir mi: ulasilan bir hucreye ya da hedefin
+    ///     baslangic penceresine degiyorlarsa evet. Degmiyorlarsa harita oldugu gibi gecerli.
+    /// </summary>
+    internal bool AffectedBy(List<int> opened)
+    {
+        foreach (var c in opened)
+        {
+            var x = c % this.width;
+            var y = c / this.width;
+            if (Math.Abs(x - this.targetX) <= SeedRadius && Math.Abs(y - this.targetY) <= SeedRadius) { return true; }
+
+            for (var ny = Math.Max(0, y - 1); ny <= Math.Min(this.height - 1, y + 1); ny++)
+            {
+                for (var nx = Math.Max(0, x - 1); nx <= Math.Min(this.width - 1, x + 1); nx++)
+                {
+                    if (this.DistanceAt(nx, ny) != Unreached) { return true; }
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -104,16 +176,13 @@ internal sealed class FlowField
     /// </summary>
     internal static FlowField Build(byte[] cost, int width, int height, float targetX, float targetY)
     {
-        var distance = new int[(long)width * height];
-        Array.Fill(distance, Unreached);
+        var tx = CoarseCell(targetX);
+        var ty = CoarseCell(targetY);
+        var field = new FlowField(cost, width, height, tx, ty);
 
         var buckets = new List<int>[Buckets];
         for (var i = 0; i < Buckets; i++) { buckets[i] = new List<int>(); }
         var pending = 0;
-
-        var tx = (int)(targetX / PlayerChain.WorldPerCell) / Factor;
-        var ty = (int)(targetY / PlayerChain.WorldPerCell) / Factor;
-        const int SeedRadius = 6;
 
         for (var y = Math.Max(0, ty - SeedRadius); y <= Math.Min(height - 1, ty + SeedRadius); y++)
         {
@@ -121,7 +190,7 @@ internal sealed class FlowField
             {
                 var c = (y * width) + x;
                 if (cost[c] == 0) { continue; }
-                distance[c] = 0;
+                field.DistanceSlot(x, y) = 0;
                 buckets[0].Add(c);
                 pending++;
             }
@@ -136,10 +205,10 @@ internal sealed class FlowField
                 var c = bucket[^1];
                 bucket.RemoveAt(bucket.Count - 1);
                 pending--;
-                if (distance[c] != current) { continue; }
 
                 var x = c % width;
                 var y = c / width;
+                if (field.DistanceAt(x, y) != current) { continue; }
 
                 foreach (var (sx, sy, stepCost) in Steps)
                 {
@@ -158,9 +227,10 @@ internal sealed class FlowField
                     }
 
                     var next = current + stepCost + ((5 - cost[n]) * 3);
-                    if (next >= distance[n]) { continue; }
+                    ref var known = ref field.DistanceSlot(nx, ny);
+                    if (next >= known) { continue; }
 
-                    distance[n] = next;
+                    known = next;
                     buckets[next & (Buckets - 1)].Add(n);
                     pending++;
                 }
@@ -169,7 +239,7 @@ internal sealed class FlowField
             current++;
         }
 
-        return new FlowField(width, height, cost, distance);
+        return field;
     }
 
     /// <summary>
@@ -180,34 +250,33 @@ internal sealed class FlowField
     internal List<PointF> PathFrom(float worldX, float worldY, int maxSteps = 20000)
     {
         var path = new List<PointF>();
-        var cx = (int)(worldX / PlayerChain.WorldPerCell) / Factor;
-        var cy = (int)(worldY / PlayerChain.WorldPerCell) / Factor;
-        if (cx < 0 || cy < 0 || cx >= this.width || cy >= this.height) { return path; }
+        var x = CoarseCell(worldX);
+        var y = CoarseCell(worldY);
+        if (x < 0 || y < 0 || x >= this.width || y >= this.height) { return path; }
 
-        var c = (cy * this.width) + cx;
-        if (this.distance[c] == Unreached)
+        var distance = this.DistanceAt(x, y);
+        if (distance == Unreached)
         {
-            c = this.NearestReached(cx, cy, 10);
-            if (c < 0) { return path; }
+            if (this.NearestReached(x, y, 10) is not { } near) { return path; }
+            (x, y) = near;
+            distance = this.DistanceAt(x, y);
         }
 
-        for (var step = 0; step < maxSteps && this.distance[c] > 0; step++)
+        for (var step = 0; step < maxSteps && distance > 0; step++)
         {
-            var x = c % this.width;
-            var y = c / this.width;
-
             if ((step & 1) == 0) { path.Add(new PointF((x * Factor) + (Factor / 2f), (y * Factor) + (Factor / 2f))); }
 
-            var best = -1;
-            var bestDistance = this.distance[c];
+            var bestX = -1;
+            var bestY = -1;
+            var bestDistance = distance;
             foreach (var (sx, sy, _) in Steps)
             {
                 var nx = x + sx;
                 var ny = y + sy;
                 if (nx < 0 || ny < 0 || nx >= this.width || ny >= this.height) { continue; }
 
-                var n = (ny * this.width) + nx;
-                if (this.distance[n] >= bestDistance) { continue; }
+                var d = this.DistanceAt(nx, ny);
+                if (d >= bestDistance) { continue; }
 
                 if (sx != 0 && sy != 0 &&
                     (this.cost[(y * this.width) + nx] == 0 || this.cost[(ny * this.width) + x] == 0))
@@ -215,32 +284,29 @@ internal sealed class FlowField
                     continue;
                 }
 
-                best = n;
-                bestDistance = this.distance[n];
+                (bestX, bestY, bestDistance) = (nx, ny, d);
             }
 
-            if (best < 0) { break; }
-            c = best;
+            if (bestX < 0) { break; }
+            (x, y, distance) = (bestX, bestY, bestDistance);
         }
 
-        path.Add(new PointF(((c % this.width) * Factor) + (Factor / 2f), ((c / this.width) * Factor) + (Factor / 2f)));
+        path.Add(new PointF((x * Factor) + (Factor / 2f), (y * Factor) + (Factor / 2f)));
         return path;
     }
 
-    private int NearestReached(int cx, int cy, int radius)
+    private (int X, int Y)? NearestReached(int cx, int cy, int radius)
     {
-        var best = -1;
+        (int X, int Y)? best = null;
         var bestDistance = Unreached;
         for (var y = Math.Max(0, cy - radius); y <= Math.Min(this.height - 1, cy + radius); y++)
         {
             for (var x = Math.Max(0, cx - radius); x <= Math.Min(this.width - 1, cx + radius); x++)
             {
-                var c = (y * this.width) + x;
-                if (this.distance[c] < bestDistance)
-                {
-                    best = c;
-                    bestDistance = this.distance[c];
-                }
+                var d = this.DistanceAt(x, y);
+                if (d >= bestDistance) { continue; }
+                best = (x, y);
+                bestDistance = d;
             }
         }
 

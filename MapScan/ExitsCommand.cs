@@ -110,7 +110,8 @@ internal static class ExitsCommand
         Console.WriteLine($"{exits.Count} cikis, {doors.Count} kapi  ({sw.ElapsedMilliseconds} ms)");
 
         sw.Restart();
-        var grid = FlowField.BuildCostGrid(raw, t.BytesPerRow, t.GridX, t.GridY, doors, out var w, out var hh);
+        var grid = FlowField.BuildCostGrid(raw, t.BytesPerRow, t.GridX, t.GridY, out var w, out var hh);
+        FlowField.OpenDoors(grid, w, hh, doors);
         Console.WriteLine($"maliyet izgarasi {w}x{hh}  ({sw.ElapsedMilliseconds} ms)");
 
         foreach (var exit in exits)

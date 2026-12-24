@@ -12,7 +12,7 @@ internal sealed partial class OverlayForm
     private sealed class LootRoute
     {
         internal required FlowField Field;
-        internal required byte[] Grid;
+        internal required int Version;
         internal required float X;
         internal required float Y;
         internal int LastCell = -1;
@@ -32,6 +32,7 @@ internal sealed partial class OverlayForm
     /// <summary>Izlenen yer esyalari icin mesafe haritasi kurar; maliyet izgarasi yoksa (alan yeni yuklendi) bekler.</summary>
     private void BuildLootRoutes(IntPtr h, List<ulong> renders)
     {
+        var version = Volatile.Read(ref this.costVersion);
         var grid = this.costGrid;
         var width = this.costWidth;
         var height = this.costHeight;
@@ -49,9 +50,9 @@ internal sealed partial class OverlayForm
                 if (!float.IsFinite(x) || !float.IsFinite(y) || x <= 0 || y <= 0) { continue; }
 
                 // Ayni yer ve ayni izgara: eski mesafe haritasi gecerli (esya hareket etmiyor).
-                next[render] = old.TryGetValue(render, out var r) && ReferenceEquals(r.Grid, grid) && r.X == x && r.Y == y
+                next[render] = old.TryGetValue(render, out var r) && r.Version == version && r.X == x && r.Y == y
                     ? r
-                    : new LootRoute { Field = FlowField.Build(grid, width, height, x, y), Grid = grid, X = x, Y = y };
+                    : new LootRoute { Field = FlowField.Build(grid, width, height, x, y), Version = version, X = x, Y = y };
             }
         }
 

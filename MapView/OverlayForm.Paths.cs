@@ -12,8 +12,9 @@ namespace Poe2Map;
 ///     varliklar bes saniyede bir.
 ///
 ///     Her cikisa bir kez mesafe haritasi (FlowField) hesaplaniyor, konumu degisirse
-///     (varlik yuklenip karo tahminini duzelttiginde) yeniden. Kapi sayisi degisirse
-///     maliyet izgarasi ve butun haritalar yeniden hesaplaniyor.
+///     (varlik yuklenip karo tahminini duzelttiginde) yeniden. Yeni bir kapi gorulunce
+///     yalnizca o kapinin degdigi haritalar yeniden hesaplaniyor; Paths sekmesinde
+///     kapatilan cikisa harita hic kurulmuyor.
 ///
 ///     Cizimde yol her karede mesafe haritasindan cikariliyor - oyuncu yuruyunce yeniden
 ///     arama yok. Kapiya varmis sayilacak kadar yakinsan o kapinin yolu cizilmiyor.
@@ -44,7 +45,9 @@ internal sealed partial class OverlayForm
     private sealed class PathTarget
     {
         internal required TileExits.Target Exit;
-        internal required FlowField Field;
+
+        /// <summary>Yolu cizilmeyecek (Paths sekmesinde kapatilmis) cikista null.</summary>
+        internal required FlowField? Field;
         internal required Pen Pen;
         internal required SolidBrush Brush;
         internal int LastCell = -1;
@@ -60,9 +63,13 @@ internal sealed partial class OverlayForm
     private int tileAreaGeneration;
     private ulong pathArea;
     private byte[]? costGrid;
+    private byte[]? costRaw;
     private int costWidth;
     private int costHeight;
-    private int doorCount = -1;
+
+    /// <summary>Maliyet izgarasi yenilenince ya da bir kapi acilinca artar; izlenen esyalarin yollari buna bakiyor.</summary>
+    private int costVersion;
+
     private int pathRefreshing;
 
     /// <summary>SetArea'dan cagriliyor; zamanlayiciyi bir kez kurar.</summary>
@@ -100,7 +107,6 @@ internal sealed partial class OverlayForm
                 this.pathTargets = Array.Empty<PathTarget>();
                 this.tileTargets = null;
                 this.costGrid = null;
-                this.doorCount = -1;
                 this.pathArea = area;
             }
 
@@ -127,15 +133,22 @@ internal sealed partial class OverlayForm
             this.LogExits(candidates, exits.Count);
             this.seenExitNames = exits.Select(x => x.Name).Distinct().ToArray();
 
-            var rebuildAll = false;
-            if (this.costGrid is null || doors.Count != this.doorCount)
+            var previous = this.pathTargets;
+            var grid = this.costGrid;
+            var fresh = grid is null || !ReferenceEquals(this.costRaw, raw);
+            if (fresh)
             {
-                this.costGrid = FlowField.BuildCostGrid(raw, bytesPerRow, gridX, gridY, doors, out this.costWidth, out this.costHeight);
-                this.doorCount = doors.Count;
-                rebuildAll = true;
+                grid = FlowField.BuildCostGrid(raw, bytesPerRow, gridX, gridY, out this.costWidth, out this.costHeight);
+                previous = Array.Empty<PathTarget>();
             }
 
-            var previous = this.pathTargets;
+            // Izgara yerinde degisiyor: acik kalan haritalar da ayni diziyi okuyor, eski kopyalar bellekte birikmiyor.
+            var opened = FlowField.OpenDoors(grid!, this.costWidth, this.costHeight, doors);
+            this.costGrid = grid;
+            this.costRaw = raw;
+            if (fresh || opened.Count > 0) { Interlocked.Increment(ref this.costVersion); }
+
+            var hidden = this.hiddenPaths;
             var next = new List<PathTarget>(exits.Count);
 
             foreach (var exit in exits)
@@ -147,14 +160,18 @@ internal sealed partial class OverlayForm
                     this.exitColors[exit.Key] = color;
                 }
 
-                var reuse = rebuildAll
-                    ? null
-                    : previous.FirstOrDefault(t => t.Exit.Key == exit.Key && t.Exit.X == exit.X && t.Exit.Y == exit.Y);
+                var wanted = !hidden.Contains(exit.Name);
+                var old = previous.FirstOrDefault(t => t.Exit == exit);
+                if (old is not null && (wanted ? old.Field is { } field && !field.AffectedBy(opened) : old.Field is null))
+                {
+                    next.Add(old);
+                    continue;
+                }
 
-                next.Add(reuse ?? new PathTarget
+                next.Add(new PathTarget
                 {
                     Exit = exit,
-                    Field = FlowField.Build(this.costGrid, this.costWidth, this.costHeight, exit.X, exit.Y),
+                    Field = wanted ? FlowField.Build(grid!, this.costWidth, this.costHeight, exit.X, exit.Y) : null,
                     Pen = new Pen(color, PathWidth) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round },
                     Brush = new SolidBrush(color),
                 });
@@ -165,6 +182,8 @@ internal sealed partial class OverlayForm
         }
         catch (Exception ex)
         {
+            // Acilan kapilar izgaraya islenmis ama haritalar yenilenmemis olabilir: bir sonraki tur bastan kursun.
+            this.costGrid = null;
             CrashLog.Write("cikis yollari", ex);
         }
         finally
@@ -183,6 +202,9 @@ internal sealed partial class OverlayForm
     internal void SetHiddenPaths(IEnumerable<string> names)
     {
         this.hiddenPaths = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+
+        // Yeni acilan cikisin haritasi simdi kurulsun, bir sonraki turu beklemesin.
+        this.pathTimer?.Change(0, ExitRefreshMs);
         this.Invalidate();
     }
 
@@ -228,12 +250,12 @@ internal sealed partial class OverlayForm
             var ey = (target.Exit.Y - player.Y) / PlayerPos.UnitsPerCell;
             var reached = (ex * ex) + (ey * ey) < ReachedCells * ReachedCells;
 
-            if (!reached)
+            if (!reached && target.Field is { } field)
             {
                 // Oyuncu kaba hucre degistirmediyse yol ayni; mesafe haritasini yeniden yurume.
                 if (target.LastCell != playerCell)
                 {
-                    var path = target.Field.PathFrom(player.X, player.Y);
+                    var path = field.PathFrom(player.X, player.Y);
 
                     // Mesafe haritasi kapinin cevresini hedef sayiyor (kapi cogu zaman duvarin
                     // icinde); yol bu yuzden kapidan ~18 hucre once bitiyordu. Son parcayi
