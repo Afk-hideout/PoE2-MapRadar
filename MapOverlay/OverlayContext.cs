@@ -37,6 +37,7 @@ internal sealed partial class OverlayContext : ApplicationContext
     private const int StrikesForAreaChange = 3;
 
     private readonly OverlayForm overlay = new();
+    private AutoKeys? autoKeys;
     private readonly NotifyIcon tray = new();
     private readonly System.Windows.Forms.Timer timer = new();
 
@@ -110,6 +111,9 @@ internal sealed partial class OverlayContext : ApplicationContext
 
         // Uzak cikislarin listesi: Gordin'in GameHelper2 deposundan (ExitListFeed.cs); arka planda.
         ExitListFeed.Start();
+
+        // Flasks sekmesi: can / ES esigin altina inince tusa basar (varsayilan kapali).
+        this.autoKeys = new AutoKeys(this.settings, () => this.gamePid);
     }
 
     /// <summary>Overlay'in gordugu yeni cikis adlari Paths sekmesinin listesine ekleniyor.</summary>
@@ -199,6 +203,7 @@ internal sealed partial class OverlayContext : ApplicationContext
         this.exiting = true;
         if (this.updateWindow is { IsDisposed: false }) { this.updateWindow.Close(); }
         this.timer.Stop();
+        this.autoKeys?.Dispose();
 
         // Kapatirken paneli kendimiz kapatiyoruz ki ayarlar diske yazilsin: mesaj
         // dongusu bitince FormClosed artik calismiyor.

@@ -80,6 +80,7 @@ internal sealed partial class OverlaySettings
                 ReadMonsterLine(settings, key, value);
                 ReadAtlasLine(settings, key, value);
                 ReadPathLine(settings, key, value);
+                ReadAutoKeyLine(settings, key, value);
                 ReadFlipLine(settings, key, value);
                 ReadLootLine(settings, key, value);
                 ReadIconLine(settings, key, value);
@@ -137,6 +138,7 @@ internal sealed partial class OverlaySettings
 
             lines.AddRange(this.AtlasLines());
             lines.AddRange(this.PathLines());
+            lines.AddRange(this.AutoKeyLines());
             lines.AddRange(this.IconLines());
             lines.AddRange(this.LootLines());
             lines.AddRange(this.WarLines());

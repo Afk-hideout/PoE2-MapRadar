@@ -92,6 +92,9 @@ internal sealed class SettingsForm : Form
         lootPage.Controls.Add(new LootPanel(settings, apply) { Size = new Size(550, 450) });
         this.tabs.TabPages.Add(lootPage);
 
+        var flasksPage = new TabPage("Flasks") { UseVisualStyleBackColor = true };
+        flasksPage.Controls.Add(new FlaskPanel(settings) { Size = new Size(550, 270) });
+        this.tabs.TabPages.Add(flasksPage);
         this.Controls.Add(this.tabs);
         this.Controls.Add(SupportLink.Create()); // sonra eklenen alt serit once yerlesir, sekmeler kalani doldurur
 
